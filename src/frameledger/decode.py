@@ -40,7 +40,8 @@ def _deny_nested(url,flags,options):
     raise InputError('nested media I/O is not supported')
 
 
-def scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,max_seconds=120.0,_on_frame=None):
+def scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,max_seconds=120.0,
+               _on_frame=None,include_frames=False,_on_record=None):
     # PyAV ignores FFmpeg logs by default; truncated demuxers may end iteration
     # without raising. Capture errors and disable coalescing for repeat scans.
     with _LOG_LOCK:
@@ -51,7 +52,8 @@ def scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,ma
             av.logging.set_skip_repeated(False)
             with av.logging.Capture(local=True) as diagnostics:
                 result=_scan_video(path,stream_index,max_frames=max_frames,max_pixels=max_pixels,
-                                   max_seconds=max_seconds,_on_frame=_on_frame,_diagnostics=diagnostics)
+                                   max_seconds=max_seconds,_on_frame=_on_frame,include_frames=include_frames,
+                                   _on_record=_on_record,_diagnostics=diagnostics)
             if any(level<=av.logging.ERROR for level,_,_ in diagnostics):
                 raise InputError('FFmpeg error diagnostics: media decode incomplete')
             return result
@@ -60,17 +62,22 @@ def scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,ma
             av.logging.set_skip_repeated(old_repeats)
 
 
-def _scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,max_seconds=120.0,_on_frame=None,_diagnostics=()):
+def _scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,max_seconds=120.0,
+                _on_frame=None,include_frames=False,_on_record=None,_diagnostics=()):
     if any(type(n) is not int or n<=0 for n in [max_frames,max_pixels]):
         raise InputError('frame and pixel budgets must be positive integers')
     if not isinstance(max_seconds,(int,float)) or isinstance(max_seconds,bool) or not 0<max_seconds<=86400:
         raise InputError('cooperative time budget must be in (0,86400] seconds')
     if stream_index is not None and (type(stream_index) is not int or stream_index<0):
         raise InputError('stream index must be a nonnegative integer')
+    if type(include_frames) is not bool:
+        raise InputError('include_frames must be a boolean')
     path=local_path(path)
     if not path.is_file():raise InputError('source is not a local regular file')
     if path.stat().st_size>MAX_SOURCE_BYTES:raise InputError('source exceeds 8 GiB byte budget')
-    frames=[];previous=None;started=time.monotonic()
+    frames=[] if include_frames else None
+    index_hash=hashlib.sha256();index_hash.update(b'[')
+    frame_count=0;previous=None;started=time.monotonic()
     try:
         with path.open('rb') as handle:
             digest=_hash_file(handle)
@@ -104,14 +111,21 @@ def _scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,m
                     row=dict(index=index,pts=frame.pts,
                              time_base=dict(num=frame.time_base.numerator,den=frame.time_base.denominator),
                              media_time=str(stamp),width=frame.width,height=frame.height,rgb_sha256=rgb_hash(rgb))
-                    frames.append(row)
+                    encoded=json.dumps(row,sort_keys=True,separators=(',',':')).encode('ascii')
+                    if index:index_hash.update(b',')
+                    index_hash.update(encoded)
+                    frame_count=index+1
+                    if frames is not None:frames.append(row)
+                    if _on_record is not None:_on_record(index,row)
                     if _on_frame is not None:_on_frame(index,rgb)
-            if not frames:raise InputError('no decoded frames; no evidence')
+            if not frame_count:raise InputError('no decoded frames; no evidence')
             if _hash_file(handle)!=digest:raise InputError('source changed during decode')
+            index_hash.update(b']')
     except InputError:raise
     except (OSError,av.FFmpegError,ValueError) as exc:
         raise InputError('media decode failed or container is unsupported') from exc
-    encoded=json.dumps(frames,sort_keys=True,separators=(',',':')).encode('ascii')
-    return dict(source=dict(name=path.name,sha256=digest,stream_index=chosen),decoder=decoder,
-                frame_count=len(frames),index_sha256=hashlib.sha256(encoded).hexdigest(),frames=frames,
+    result=dict(source=dict(name=path.name,sha256=digest,stream_index=chosen),decoder=decoder,
+                frame_count=frame_count,index_sha256=index_hash.hexdigest(),
                 coverage='Supplied file decoded to iteration end without FFmpeg error diagnostics. Observed decoder PTS; raw orientation. Not proof the original recording is complete; no audio/HDR/display equivalence claim.')
+    if include_frames:result['frames']=frames
+    return result

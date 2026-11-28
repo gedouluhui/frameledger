@@ -25,7 +25,11 @@ def _publish(staged,destination):
         except FileExistsError as exc:
             raise InputError('output appeared before publication') from exc
         except PermissionError:
+            if os.path.lexists(destination):raise InputError('output appeared before publication')
             if attempt==len(_PUBLISH_DELAYS):raise
+        except OSError:
+            if os.path.lexists(destination):raise InputError('output appeared before publication')
+            raise
 
 
 @contextmanager

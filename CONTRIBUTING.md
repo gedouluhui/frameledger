@@ -14,12 +14,12 @@ Contributions of focused fixes, reproducible counterexamples, and documentation 
 Supported version: **0.1.2**. Install and run the primary test command:
 
 ```sh
-python -m pip install .
+python -m pip install . build
 python -m unittest discover -s tests -v
 python scripts/check_docs.py
 ```
 
-The install and test commands above are the documented source-checkout workflow. If an optional integration dependency is unavailable, report the exact skip or failure instead of treating it as a pass.
+The install and test commands above exercise the installed wheel; do not add a source `PYTHONPATH` that could hide packaging defects. For media changes, install both FFmpeg and ffprobe, verify `ffmpeg -version` and `ffprobe -version`, then run the H264/B-frame and truncated-media tests plus `python scripts/test_mutants.py`. CI makes these checks mandatory in a separate Ubuntu media job while retaining the normal Python matrix. If an optional integration dependency is unavailable locally, report the exact skip or failure instead of treating it as a pass.
 
 ## Pull requests
 

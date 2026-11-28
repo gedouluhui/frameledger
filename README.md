@@ -33,7 +33,7 @@ frameledger sample video.mkv --times 0,0.14,0.16 --policy nearest --origin first
 frameledger audit video.mkv samples/manifest.json --out verification
 ```
 
-Output includes `manifest.json`, lossless RGB PNGs, a machine-readable report and a standalone HTML timeline. Sampling is labeled **exported, not yet audited**. An audit result uses a new source decode, not the saved manifest as its own oracle.
+Output includes `manifest.json`, lossless RGB PNGs, a machine-readable report and a standalone HTML timeline. Sampling is labeled **exported, not yet audited**. Sampling first streams the complete canonical index to select exact frames, then re-decodes the source to retain only selected records/pixels. An audit likewise re-decodes the full index and then performs a fresh selected-record pass before checking the saved manifest and PNGs; no PASS is based on a saved index alone.
 
 ### Declare the time contract
 
@@ -76,17 +76,24 @@ Defaults: 8 GiB source bytes, 250,000 decoded frames, 16,777,216 pixels/frame, 1
 
 FrameLedger temporarily enables per-thread FFmpeg error capture and disables repeated-message suppression, restoring the previous logging settings afterward. Its scans are serialized in-process; do not run it concurrently with unrelated PyAV operations that change global logging. Use separate processes for parallel jobs.
 
-Input files are read-only; output directories must be new. Reports contain video thumbnails and filenames: review your own report before sharing. There is no telemetry or runtime upload.
+`scan_video()` hashes the exact schema-1 canonical JSON array incrementally—`[` + comma-separated `json.dumps(row, sort_keys=True, separators=(',', ':'))` + `]`—without retaining the frame list. The default result contains `frame_count` and `index_sha256` but no `frames` key. This preserves existing index hashes while keeping scan metadata memory bounded by the current frame and any explicitly retained selections (at most 128 requests). Pass `include_frames=True` only for deliberate small, trusted inspections that need every legacy row; normal sampling and audit paths do not use it.
+
+Input files are read-only; output directories must be new. Sample, demo and report publication share one exclusive staging/lock transaction with bounded transient `PermissionError` retries. A destination created before the final rename fails closed without overwriting it or leaking FrameLedger staging/lock files. This is not hostile-filesystem or power-loss atomicity. Reports contain video thumbnails and filenames: review your own report before sharing. There is no telemetry or runtime upload.
 
 ## Python API
 
 ```python
 from frameledger.manifest import sample_video
 from frameledger.audit import audit_manifest
+from frameledger.decode import scan_video
 
 sample_video("video.mkv", ["0", "0.14"], "samples", policy="nearest", origin="first-frame")
 result = audit_manifest("video.mkv", "samples/manifest.json")
 print(result["status"])  # pass, fail, or incomplete
+
+summary = scan_video("video.mkv")  # frame_count + index_sha256; no frame list
+# Explicit legacy inspection only; avoid this for large/untrusted inputs:
+rows = scan_video("video.mkv", include_frames=True)["frames"]
 ```
 
 ## Existing tools and intended use
@@ -100,11 +107,11 @@ FrameLedger's narrower job is a **re-decodable sampling contract with inspectabl
 ```sh
 python -m pip install . build
 python -m unittest discover -s tests -v
-python scripts/test_mutants.py  # requires ffprobe; works only on private copies
+python scripts/test_mutants.py  # requires both ffmpeg and ffprobe; mutates private copies only
 python -m build
 ```
 
-Tests use handwritten rational selection oracles, real self-authored videos, separate ffprobe observations when available, PNG/manifest tampering, repeated truncation rejection, logging restoration, exact-fraction round trips, and failure/incomplete status checks. Optional external `ffmpeg`/`ffprobe` coverage is visibly skipped when the binaries are unavailable.
+Tests use handwritten rational selection oracles, real self-authored videos, separate ffprobe observations when available, PNG/manifest tampering, repeated truncation rejection, logging restoration, exact-fraction round trips, bounded streaming-memory instrumentation, publication-race controls, and failure/incomplete status checks. The normal Python matrix tests the installed wheel without a source `PYTHONPATH`. A separate required Ubuntu media job installs and verifies both `ffmpeg -version` and `ffprobe -version`, then runs the full suite, explicit H264/B-frame and truncated-media tests, every named mutant, distribution builds and an outside-checkout demo. Missing media tools fail that job; they are not silently skipped. Local non-media runs can still report visible skips.
 
 An independent first review identified boundary defects; an independent re-review then confirmed several fixes and found four remaining gaps: mixed-separator UNC paths reaching drive queries, confirmed metadata failures masked by version incomparability, non-transactional report publication, and origin/domain contradictions escaping as bare errors. Version 0.1.1 addresses these with targeted regression tests, and the source archive now carries its test helpers, mutation script and demo pages with a build-from-sdist verifier. **A fresh independent re-review of 0.1.1 is still outstanding.** Treat this as an early, explicitly scoped release—not a production certification. External real-world user validation is also outstanding.
 
@@ -137,10 +144,10 @@ frameledger audit demo-output/synthetic-vfr.mkv demo-output/samples/tampered-man
 Expected: The deliberately changed PTS is reported as a mismatch and exits 1.
 
 ### Evidence and coverage boundaries
-Evidence uses handwritten rational-selection oracles, real self-authored videos, fresh ffprobe observations when available, PNG/manifest tampering, truncation rejection, logging restoration, and exact-fraction round trips. It proves consistency for the supplied file and recorded tools, not recording completeness or cross-version decoder equality.
+Evidence uses handwritten rational-selection oracles, real self-authored videos, fresh ffprobe observations when available, PNG/manifest tampering, truncation rejection, logging restoration, exact-fraction round trips, streaming-memory instrumentation and publication-race controls. The required Ubuntu media lane verifies FFmpeg/ffprobe and runs real codec, truncation and mutation checks. It proves consistency for the supplied file and recorded tools, not recording completeness or cross-version decoder equality.
 
 ### Support status
-Version 0.1.2 supports Python 3.11+ with PyAV and local FFmpeg/ffprobe. Version 0.1.1 fixes have targeted regression tests, but a fresh independent re-review and external real-world validation remain outstanding. Maintenance is best-effort with no SLA.
+Version 0.1.2 supports Python 3.11+ with PyAV and local FFmpeg/ffprobe. CI keeps the normal Python matrix and adds a required Ubuntu media job with verified codec tools and mandatory mutation controls. Version 0.1.1 fixes have targeted regression tests, but a fresh independent re-review and external real-world validation remain outstanding. Maintenance is best-effort with no SLA.
 
 ### Limitations
 Output is CPU RGB24 in raw decoded orientation. Audio sync, HDR/colorimetric fidelity, rotation-aware presentation, GPU behavior, browser-accurate seeking, and cross-version decoder equality are not proven. The tool is not an OS security sandbox for hostile codec inputs.
