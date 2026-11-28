@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from fixtures import make_video
 from frameledger.demo import make_demo
 from frameledger.errors import InputError
 from frameledger.manifest import sample_video
+from frameledger.output import output_transaction
 
 
 class PublicationRaceTests(unittest.TestCase):
@@ -29,7 +31,7 @@ class PublicationRaceTests(unittest.TestCase):
 
         def race(path, target):
             if Path(target) == destination and path.name == 'payload':
-                destination.mkdir()
+                destination.mkdir(exist_ok=True)
                 (destination/'concurrent.txt').write_text('created by another writer', encoding='utf-8')
                 raise FileExistsError(17, 'destination appeared', str(destination))
             return original(path, target)
@@ -111,6 +113,45 @@ class PublicationRaceTests(unittest.TestCase):
         self.assertEqual(len(attempts), 3)
         for name in ('manifest.json', 'report.json', 'index.html', 'frame-000000.png', 'frame-000002.png'):
             self.assertTrue((destination/name).is_file(), name)
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX empty-directory rename control')
+    def test_posix_empty_destination_created_at_rename_is_not_replaced(self):
+        destination = self.root/'empty-race'
+        destination.mkdir()
+        before = {path.name for path in self.root.iterdir()}
+        with patch('frameledger.output.os.path.lexists', return_value=False), \
+                self.assertRaises(InputError):
+            with output_transaction(destination) as staging:
+                (staging/'result.txt').write_text('must not replace', encoding='utf-8')
+        self.assertTrue(destination.is_dir())
+        self.assertEqual(list(destination.iterdir()), [])
+        self.assert_no_transaction_leaks(before)
+
+    def test_crashed_stale_stage_and_legacy_lock_are_recovered(self):
+        destination = self.root/'crashed'
+        stale = self.root/'.crashed.stage-stale'
+        (stale/'payload').mkdir(parents=True)
+        (stale/'payload'/'partial.txt').write_text('partial', encoding='utf-8')
+        (self.root/'.crashed.lock').write_bytes(b'')
+        with output_transaction(destination) as staging:
+            (staging/'result.txt').write_text('complete', encoding='utf-8')
+        self.assertEqual((destination/'result.txt').read_text(encoding='utf-8'), 'complete')
+        self.assertFalse(stale.exists())
+        self.assertFalse((self.root/'.crashed.lock').exists())
+
+    def test_cleanup_error_after_publication_does_not_report_failure(self):
+        destination = self.root/'published-cleanup'
+        original = Path.unlink
+
+        def deny_legacy_lock(path, *args, **kwargs):
+            if path.name == '.published-cleanup.lock':
+                raise PermissionError('injected legacy lock cleanup failure')
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, 'unlink', deny_legacy_lock):
+            with output_transaction(destination) as staging:
+                (staging/'result.txt').write_text('complete', encoding='utf-8')
+        self.assertEqual((destination/'result.txt').read_text(encoding='utf-8'), 'complete')
 
     def test_demo_success_publishes_complete_payload(self):
         destination = self.root/'demo'

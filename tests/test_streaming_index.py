@@ -88,6 +88,8 @@ class StreamingIndexTests(unittest.TestCase):
         legacy = scan_video(self.video, include_frames=True)
         self.assertEqual(streaming['index_sha256'], legacy['index_sha256'])
         self.assertEqual(streaming['index_sha256'], canonical_index(legacy['frames']))
+        self.assertEqual(streaming['index_sha256'],
+                         '1a40c7dbe1713c3d436ff764391256bdb09e2f92b21ddd2aba29801a2cd83bb4')
 
     def test_large_synthetic_sequence_does_not_retain_row_metadata(self):
         source = self.root/'synthetic.mkv'
@@ -112,6 +114,15 @@ class StreamingIndexTests(unittest.TestCase):
         self.assertEqual(len(row_references), count)
         self.assertTrue(all(reference() is None for reference in row_references),
                         'frame row metadata remained reachable after the scan')
+
+    def test_record_callback_cannot_mutate_hashed_legacy_rows(self):
+        def mutate(index, row):
+            row['pts'] = -999
+
+        result = scan_video(self.video, include_frames=True, _on_record=mutate)
+        self.assertEqual(result['frames'][0]['pts'], 5000)
+        self.assertEqual(result['index_sha256'],
+                         '1a40c7dbe1713c3d436ff764391256bdb09e2f92b21ddd2aba29801a2cd83bb4')
 
     def test_record_callback_can_retain_only_selected_rows(self):
         baseline = scan_video(self.video)

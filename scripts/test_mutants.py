@@ -22,8 +22,9 @@ def run(root,pattern):
 
 
 def main():
- if not shutil.which('ffprobe'):
-  print('INCOMPLETE: ffprobe is required for the truncation mutation control');return 2
+ missing=[name for name in ('ffmpeg','ffprobe') if not shutil.which(name)]
+ if missing:
+  print('INCOMPLETE: '+', '.join(missing)+' are required for media mutation controls');return 2
  originals={p:p.read_bytes() for p in (ROOT/'src').rglob('*.py')}
  for pattern in sorted({m[3] for m in MUTANTS}):
   p=run(ROOT,pattern)

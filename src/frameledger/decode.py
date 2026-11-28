@@ -116,7 +116,7 @@ def _scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,m
                     index_hash.update(encoded)
                     frame_count=index+1
                     if frames is not None:frames.append(row)
-                    if _on_record is not None:_on_record(index,row)
+                    if _on_record is not None:_on_record(index,dict(row))
                     if _on_frame is not None:_on_frame(index,rgb)
             if not frame_count:raise InputError('no decoded frames; no evidence')
             if _hash_file(handle)!=digest:raise InputError('source changed during decode')
