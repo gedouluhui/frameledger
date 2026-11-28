@@ -5,13 +5,20 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from fixtures import make_video
+from frameledger import output as output_module
 from frameledger.audit import audit_manifest
 from frameledger.manifest import sample_video
 from frameledger.local_io import local_path
 from frameledger.errors import InputError
 from frameledger.report import write_report
+
+
+def patch_publish_rename(replacement):
+    if os.name == 'posix':
+        return patch('frameledger.output._rename_exchange_posix', replacement)
+    return patch.object(Path, 'rename', replacement)
 
 
 class QualityTests(unittest.TestCase):
@@ -54,12 +61,14 @@ class QualityTests(unittest.TestCase):
 
     def test_transient_publish_denial_is_retried(self):
         r=audit_manifest(self.video,self.file);self.assertEqual(r['status'],'pass')
-        destination=self.root/'published';original=Path.rename;attempts={'n':0}
-        def flaky(path,target):
+        destination=self.root/'published'
+        original=(output_module._rename_exchange_posix if os.name=='posix' else Path.rename)
+        attempts={'n':0}
+        def flaky(path,target,*expected):
             attempts['n']+=1
             if attempts['n']<=2:raise PermissionError(13,'Access is denied','payload')
-            return original(path,target)
-        with patch.object(Path,'rename',flaky):write_report(r,destination)
+            return original(path,target,*expected)
+        with patch_publish_rename(flaky):write_report(r,destination)
         self.assertGreaterEqual(attempts['n'],3)
         self.assertTrue((destination/'report.json').exists())
         self.assertTrue((destination/'index.html').exists())
@@ -67,7 +76,8 @@ class QualityTests(unittest.TestCase):
     def test_persistent_publish_denial_leaves_no_output_or_lock(self):
         r=audit_manifest(self.video,self.file);self.assertEqual(r['status'],'pass')
         destination=self.root/'denied'
-        with patch.object(Path,'rename',side_effect=PermissionError(13,'Access is denied','payload')):
+        denial = Mock(side_effect=PermissionError(13, 'Access is denied', 'payload'))
+        with patch_publish_rename(denial):
             with self.assertRaises(PermissionError):write_report(r,destination)
         self.assertFalse(destination.exists())
         self.assertFalse((self.root/'.denied.lock').exists())

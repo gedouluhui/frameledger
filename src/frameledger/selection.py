@@ -18,6 +18,67 @@ def parse_time(value,*,derived=False):
     return result
 
 
+MAX_SELECTION_REQUESTS=128
+
+
+class StreamingSelector:
+    """Select at most 128 exact times while retaining one candidate per request.
+
+    Observed rows are never retained. Nearest ties keep the earlier candidate,
+    matching :func:`select_indices`; previous selection advances only through
+    timestamps not after the request.
+    """
+
+    def __init__(self,requests,*,origin='first-frame',policy='nearest'):
+        if policy not in ('nearest','previous'):
+            raise InputError('policy must be nearest or previous')
+        if origin not in ('first-frame','media'):
+            raise InputError('origin must be first-frame or media')
+        if not isinstance(requests,list) or not 0<len(requests)<=MAX_SELECTION_REQUESTS:
+            raise InputError('requests must contain 1..128 exact time strings')
+        self.origin=origin
+        self.policy=policy
+        self._requests=[parse_time(value) for value in requests]
+        self._wanted=None
+        self._indices=[None]*len(requests)
+        self._candidate_times=[None]*len(requests)
+        self._first=None
+        self._last=None
+
+    def __call__(self,_index,row):
+        self.observe(row)
+
+    def observe(self,row):
+        stamp=Fraction(row['media_time'])
+        if self._first is None:
+            self._first=stamp
+            offset=stamp if self.origin=='first-frame' else Fraction(0)
+            self._wanted=[request+offset for request in self._requests]
+        elif stamp<=self._last:
+            raise InputError('observed PTS must be strictly increasing')
+        self._last=stamp
+        for position,wanted in enumerate(self._wanted):
+            current=self._candidate_times[position]
+            if self.policy=='previous':
+                chosen=stamp<=wanted
+            else:
+                chosen=current is None or abs(stamp-wanted)<abs(current-wanted)
+            if chosen:
+                self._indices[position]=row['index']
+                self._candidate_times[position]=stamp
+
+    def outside_positions(self):
+        if self._first is None:
+            raise InputError('no decoded frames; no evidence')
+        return [position for position,wanted in enumerate(self._wanted)
+                if not self._first<=wanted<=self._last]
+
+    def finish(self):
+        if self.outside_positions():
+            raise InputError('request is outside the first-to-last observed PTS domain')
+        return list(self._wanted),list(self._indices)
+
+
 def select_indices(timestamps,requests,policy):
     if policy not in ('nearest','previous'):
         raise InputError('policy must be nearest or previous')

@@ -28,7 +28,7 @@ class H264Tests(unittest.TestCase):
             tb=Fraction(metadata['streams'][0]['time_base'])
             times=[f['pts']*tb for f in metadata['frames']]
             self.assertEqual(times,expected)
-            observed=scan_video(encoded)
+            observed=scan_video(encoded,include_frames=True)
             self.assertEqual([Fraction(f['media_time']) for f in observed['frames']],times)
             sample_video(encoded,['0','0.14','0.80'],root/'sample')
             self.assertEqual(audit_manifest(encoded,root/'sample'/'manifest.json')['status'],'pass')

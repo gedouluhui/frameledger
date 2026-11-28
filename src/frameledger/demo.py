@@ -1,8 +1,6 @@
 """Self-authored real video with VFR timing; no downloaded footage."""
 import copy
 from fractions import Fraction
-from pathlib import Path
-import tempfile
 import av
 import numpy as np
 from PIL import Image,ImageDraw
@@ -11,6 +9,7 @@ from .errors import InputError
 from .manifest import sample_video,dump_json
 from .report import write_report
 from .local_io import local_path
+from .output import output_transaction
 
 
 def create_video(path):
@@ -35,9 +34,8 @@ def create_video(path):
 def make_demo(out_dir):
     out_dir=local_path(out_dir)
     if out_dir.exists():raise InputError('demo output exists; choose a new directory')
-    out_dir.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='frameledger-demo-',dir=out_dir.parent) as temp:
-        root=Path(temp)/'payload';root.mkdir();video=root/'synthetic-vfr.mkv';create_video(video)
+    with output_transaction(out_dir) as root:
+        video=root/'synthetic-vfr.mkv';create_video(video)
         samples=root/'samples'
         sample_video(video,['0','0.14','0.16','0.28','0.42','0.60','0.80'],samples)
         valid=audit_manifest(video,samples/'manifest.json')
@@ -53,5 +51,4 @@ def make_demo(out_dir):
         (root/'index.html').write_bytes((root/'valid'/'index.html').read_bytes())
         receipt=dict(valid=valid['status'],tampered=negative['status'],source_sha256=valid['source']['sha256'])
         dump_json(root/'demo-receipt.json',receipt)
-        root.rename(out_dir)
     return receipt

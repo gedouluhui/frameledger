@@ -17,7 +17,7 @@ class DecodeTests(unittest.TestCase):
         self.expected=make_video(self.video)
 
     def test_real_vfr_nonzero_start(self):
-        result=scan_video(self.video)
+        result=scan_video(self.video,include_frames=True)
         self.assertEqual(result.get('frame_count'),12)
         observed=[F(r['pts']*r['time_base']['num'],r['time_base']['den']) for r in result['frames']]
         self.assertEqual(observed,self.expected)
@@ -26,7 +26,7 @@ class DecodeTests(unittest.TestCase):
 
     def test_static_pixels_do_not_erase_frame_identity(self):
         static=self.root/'static.mkv';make_video(static,static=True)
-        r=scan_video(static)
+        r=scan_video(static,include_frames=True)
         self.assertEqual(r.get('frame_count'),12)
         self.assertEqual(len(set(x['rgb_sha256'] for x in r['frames'])),1)
 
@@ -48,7 +48,7 @@ class DecodeTests(unittest.TestCase):
         data=json.loads(p.stdout);tb=F(data['streams'][0]['time_base'])
         expected=[f['pts']*tb for f in data['frames']]
         self.assertEqual(expected,self.expected)
-        result=scan_video(self.video)
+        result=scan_video(self.video,include_frames=True)
         self.assertEqual(result.get('frame_count'),len(expected))
         actual=[F(r['media_time']) for r in result['frames']]
         self.assertEqual(actual,expected)

@@ -3,15 +3,15 @@ from fractions import Fraction
 import hashlib
 import json
 from pathlib import Path
-import tempfile
 from PIL import Image
 from . import __version__
 from .decode import scan_video
 from .errors import InputError
-from .selection import parse_time,select_indices
+from .selection import MAX_SELECTION_REQUESTS,StreamingSelector,parse_time
 from .local_io import local_path
+from .output import output_transaction
 
-MAX_SAMPLES=128
+MAX_SAMPLES=MAX_SELECTION_REQUESTS
 
 
 def requested_times(requests,origin,frames):
@@ -30,28 +30,27 @@ def dump_json(path,data):
 def sample_video(path,requests,out_dir,*,policy='nearest',origin='first-frame',stream_index=None,max_frames=250000):
     out_dir=local_path(out_dir)
     if out_dir.exists():raise InputError('output exists; choose a new directory')
-    if not isinstance(requests,list) or not 0<len(requests)<=MAX_SAMPLES:
-        raise InputError('requests must contain 1..128 exact time strings')
-    observation=scan_video(path,stream_index,max_frames=max_frames)
-    wanted=requested_times(requests,origin,observation['frames'])
-    indices=select_indices([Fraction(f['media_time']) for f in observation['frames']],wanted,policy)
+    selector=StreamingSelector(requests,origin=origin,policy=policy)
+    observation=scan_video(path,stream_index,max_frames=max_frames,_on_record=selector)
+    wanted,indices=selector.finish()
     selected=set(indices)
-    out_dir.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='frameledger-',dir=out_dir.parent) as temp:
-        staging=Path(temp)/'payload';staging.mkdir()
+    with output_transaction(out_dir) as staging:
         from .preview import thumbnail_data
-        previews={}
+        previews={};records={}
+        def capture(index,row):
+            if index in selected:records[index]=row
         def save(index,rgb):
             if index in selected:
                 Image.fromarray(rgb).save(staging/f'frame-{index:06d}.png',format='PNG')
                 previews[index]=thumbnail_data(rgb)
-        second=scan_video(path,observation['source']['stream_index'],max_frames=max_frames,_on_frame=save)
-        if (observation['source']!=second['source'] or observation['index_sha256']!=second['index_sha256'] or
-                observation['decoder']!=second['decoder']):
+        second=scan_video(path,observation['source']['stream_index'],max_frames=max_frames,
+                          _on_record=capture,_on_frame=save)
+        if any(observation[key]!=second[key] for key in ['source','decoder','frame_count','index_sha256']):
             raise InputError('source or decoder changed between observation and export')
+        if set(records)!=selected:raise InputError('selected source records were not decoded')
         rows=[]
         for request,index,want in zip(requests,indices,wanted):
-            frame=observation['frames'][index]
+            frame=records[index]
             filename=f'frame-{index:06d}.png'
             rows.append(dict(frame,request=request,request_media_time=str(want),
                              error_seconds=str(Fraction(frame['media_time'])-want),png=filename,
@@ -67,5 +66,4 @@ def sample_video(path,requests,out_dir,*,policy='nearest',origin='first-frame',s
                     coverage=observation['coverage'],samples=[dict(r,preview_png=previews[r['index']]) for r in rows])
         from .report import _write_into
         _write_into(report,staging)
-        staging.rename(out_dir)
     return report

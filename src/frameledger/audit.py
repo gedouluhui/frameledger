@@ -11,8 +11,7 @@ from PIL import Image
 from . import __version__
 from .decode import scan_video,rgb_hash
 from .errors import InputError
-from .manifest import requested_times
-from .selection import select_indices,parse_time
+from .selection import StreamingSelector,parse_time
 from .preview import thumbnail_data
 from .local_io import local_path
 
@@ -121,8 +120,9 @@ def audit_manifest(path,manifest_path,*,max_frames=250000):
     m,manifest_digest=load_manifest(manifest_path)
     evidence=[png_path(manifest_path.parent,r['png']) for r in m['samples']]
     declared=dict(source=m['source'],decoder=m['decoder'],tool_version=m['tool_version'])
+    selector=StreamingSelector(m['requests'],origin=m['origin'],policy=m['policy'])
     try:
-        observed=scan_video(path,m['source']['stream_index'],max_frames=max_frames)
+        observed=scan_video(path,m['source']['stream_index'],max_frames=max_frames,_on_record=selector)
     except InputError as exc:
         return dict(schema_version=1,tool_version=__version__,status='incomplete',samples=[],declared=declared,
                     source=dict(name=Path(path).name,stream_index=m['source']['stream_index'],sha256=None),
@@ -151,16 +151,31 @@ def audit_manifest(path,manifest_path,*,max_frames=250000):
         return report
     for key in ['frame_count','index_sha256']:
         if not _same(m[key],observed[key]):fail(key,'Full re-decoded index differs from the claim.')
-    wanted=requested_times(m['requests'],m['origin'],observed['frames'])
-    stamps=[Fraction(r['media_time']) for r in observed['frames']]
-    outside=[i for i,t in enumerate(wanted) if not stamps[0]<=t<=stamps[-1]]
+    outside=selector.outside_positions()
     if outside:
         for i in outside:fail('claim_request_domain','Declared request and origin place this sample outside the observed source domain.',i)
         return report
-    indices=select_indices(stamps,wanted,m['policy'])
+    wanted,indices=selector.finish()
+    selected=set(indices);records={}
+    def capture(index,row):
+        if index in selected:records[index]=row
+    try:
+        second=scan_video(path,observed['source']['stream_index'],max_frames=max_frames,_on_record=capture)
+    except InputError as exc:
+        if report['status']=='pass':
+            report['status']='incomplete'
+            report['coverage']='Incomplete: selected-record re-decode did not finish; no sample was verified.'
+        report['findings'].append(dict(code='decode_incomplete',detail=str(exc),sample=None))
+        return report
+    if any(not _same(observed[key],second[key]) for key in ['source','decoder','frame_count','index_sha256']):
+        fail('observation_changed','Source or decoder observations changed between index and selected-record decoding.')
+        return report
+    if set(records)!=selected:
+        fail('selected_record_missing','A selected source record was not present in the fresh re-decode.')
+        return report
     for n,(claim,index,request,want,file) in enumerate(zip(m['samples'],indices,m['requests'],wanted,evidence)):
         start_findings=len(report['findings'])
-        actual=observed['frames'][index]
+        actual=records[index]
         expected=dict(actual,request=request,request_media_time=str(want),error_seconds=str(Fraction(actual['media_time'])-want))
         for key,value in expected.items():
             if not _same(claim[key],value):fail('claim_'+key,f'Declared {key} does not match fresh source evidence.',n)
