@@ -515,11 +515,10 @@ def output_transaction(destination):
         staged.mkdir()
         owner = None
         try:
-            if os.name == 'posix':
-                identity = _reservation_identity(Path(temporary))
-                payload = _reservation_identity(staged)
-                _write_stage_marker(Path(temporary), destination, identity, payload)
-                owner = _read_stage_marker(Path(temporary), destination)
+            identity = _reservation_identity(Path(temporary))
+            payload = _reservation_identity(staged)
+            _write_stage_marker(Path(temporary), destination, identity, payload)
+            owner = _read_stage_marker(Path(temporary), destination)
             yield staged
             if owner is not None:
                 current = _reservation_identity(Path(temporary))

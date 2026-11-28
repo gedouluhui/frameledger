@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.1.3 — 2026-11-29
 
 - Recover crashed POSIX publication by atomically moving a matching empty destination reservation into private no-replace recovery state, verifying its identity before cleanup, and recognizing completed exchanges by their private reservation and published payload identities.

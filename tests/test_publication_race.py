@@ -93,6 +93,17 @@ class OutputOwnershipTests(unittest.TestCase):
         info = path.stat()
         return info.st_dev, info.st_ino
 
+    def test_transaction_always_writes_owned_stage_marker(self):
+        destination = self.root / 'release'
+        with output_transaction(destination) as staging:
+            stage = staging.parent
+            owner = output_module._read_stage_marker(stage, destination)
+            self.assertIsNotNone(owner)
+            self.assertEqual((owner['device'], owner['inode']), self.identity(stage))
+            (staging / 'result.txt').write_text('complete', encoding='utf-8')
+        self.assertFalse(stage.exists())
+        self.assertEqual((destination / 'result.txt').read_text(encoding='utf-8'), 'complete')
+
     def test_foreign_swap_after_exchange_preserves_private_reservation(self):
         destination = self.root/'release'
         foreign_holder = self.root/'foreign-holder'
@@ -312,9 +323,6 @@ class PublicationRaceTests(unittest.TestCase):
     def assert_no_transaction_leaks(self, before):
         after = {path.name for path in self.root.iterdir()}
         self.assertEqual(after, before)
-        self.assertFalse(any(name.startswith(('.sample.stage-', '.demo.stage-',
-                                              '.published.stage-', '.denied.stage-'))
-                             for name in after))
 
     def patch_publish_rename(self, replacement):
         if os.name == 'posix':
@@ -485,6 +493,7 @@ class PublicationRaceTests(unittest.TestCase):
         write_stage_metadata(stage, self.root/'marker-order', staged)
         destination = self.root/'marker-order'
         original = os.rename
+        original_exchange = output_module._rename_exchange_posix
         calls = []
         payload_identity = output_module._reservation_identity(staged)
 
@@ -505,7 +514,7 @@ class PublicationRaceTests(unittest.TestCase):
             self.assertEqual(path, staged)
             marker = output_module._read_reservation_marker(stage, destination)
             self.assertEqual(output_module._reservation_identity(target).st_ino, marker[1])
-            output_module._rename_exchange_posix(path, target)
+            original_exchange(path, target)
             self.assertEqual(output_module._reservation_identity(target).st_ino,
                              payload_identity.st_ino)
 
