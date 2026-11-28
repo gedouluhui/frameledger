@@ -1,0 +1,24 @@
+{
+  "project": "frameledger",
+  "version": "0.1.3",
+  "verified_at": "2026-11-29T21:40:31+00:00",
+  "environment": "Windows x64 / Python 3.12.3",
+  "status": "pass",
+  "source_members": 45,
+  "sdist_sha256": "dcddc24d0d68886dcd560fa9608dcb7933cd23bec4380616f71437df71e54d7b",
+  "wheel_sha256": "22525c3c1a25bee4d6c5c7cb3e38b01fedc6f0c50a8301e57ee3683a7849096e",
+  "phases": [
+    "sdist build",
+    "wheel build from sdist",
+    "fresh external virtual environment",
+    "wheel installation",
+    "external site-packages import",
+    "installed tests with -I and no source PYTHONPATH",
+    "all named source mutants",
+    "installed demo",
+    "clean and tampered console audits",
+    "overwrite refusal",
+    "pip check"
+  ],
+  "limitations": "Source mutants intentionally exercise source copies. This is local Windows evidence, not external real-world validation or a cross-platform certification."
+}
