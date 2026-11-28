@@ -124,6 +124,15 @@ class StreamingIndexTests(unittest.TestCase):
         self.assertEqual(result['index_sha256'],
                          '1a40c7dbe1713c3d436ff764391256bdb09e2f92b21ddd2aba29801a2cd83bb4')
 
+    def test_record_callback_cannot_mutate_nested_hashed_rows(self):
+        def mutate(index, row):
+            row['time_base']['num'] = -999
+
+        result = scan_video(self.video, include_frames=True, _on_record=mutate)
+        self.assertEqual(result['frames'][0]['time_base']['num'], 1)
+        self.assertEqual(result['index_sha256'],
+                         '1a40c7dbe1713c3d436ff764391256bdb09e2f92b21ddd2aba29801a2cd83bb4')
+
     def test_record_callback_can_retain_only_selected_rows(self):
         baseline = scan_video(self.video)
         selected = {1, 7, 11}

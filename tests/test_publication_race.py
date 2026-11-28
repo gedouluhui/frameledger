@@ -153,6 +153,42 @@ class PublicationRaceTests(unittest.TestCase):
                 (staging/'result.txt').write_text('complete', encoding='utf-8')
         self.assertEqual((destination/'result.txt').read_text(encoding='utf-8'), 'complete')
 
+    def test_stale_stage_cleanup_uses_literal_destination_prefix(self):
+        destination = self.root/'victim[1]'
+        other = self.root/'.victim1.stage-active'
+        (other/'payload').mkdir(parents=True)
+        (other/'payload'/'keep.txt').write_text('active', encoding='utf-8')
+        with output_transaction(destination) as staging:
+            (staging/'result.txt').write_text('complete', encoding='utf-8')
+        self.assertEqual((other/'payload'/'keep.txt').read_text(encoding='utf-8'), 'active')
+
+    def test_guard_unlock_failure_does_not_mask_successful_publication(self):
+        destination = self.root/'unlock-failure'
+        if os.name == 'nt':
+            import msvcrt
+            original = msvcrt.locking
+
+            def fail_unlock(descriptor, mode, length):
+                if mode == msvcrt.LK_UNLCK:
+                    raise PermissionError('injected unlock failure')
+                return original(descriptor, mode, length)
+
+            patcher = patch('msvcrt.locking', fail_unlock)
+        else:
+            import fcntl
+            original = fcntl.flock
+
+            def fail_unlock(descriptor, mode):
+                if mode == fcntl.LOCK_UN:
+                    raise PermissionError('injected unlock failure')
+                return original(descriptor, mode)
+
+            patcher = patch('fcntl.flock', fail_unlock)
+        with patcher:
+            with output_transaction(destination) as staging:
+                (staging/'result.txt').write_text('complete', encoding='utf-8')
+        self.assertEqual((destination/'result.txt').read_text(encoding='utf-8'), 'complete')
+
     def test_demo_success_publishes_complete_payload(self):
         destination = self.root/'demo'
         receipt = make_demo(destination)

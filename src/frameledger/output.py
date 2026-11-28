@@ -72,15 +72,21 @@ def _acquisition_guard(destination):
         try:
             yield
         finally:
-            if os.name == 'posix':
-                import fcntl
-                fcntl.flock(descriptor, fcntl.LOCK_UN)
-            else:
-                import msvcrt
-                os.lseek(descriptor, 0, os.SEEK_SET)
-                msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+            try:
+                if os.name == 'posix':
+                    import fcntl
+                    fcntl.flock(descriptor, fcntl.LOCK_UN)
+                else:
+                    import msvcrt
+                    os.lseek(descriptor, 0, os.SEEK_SET)
+                    msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
     finally:
-        os.close(descriptor)
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
 
 
 def _remove_stale(destination):
@@ -90,7 +96,10 @@ def _remove_stale(destination):
         if not stat.S_ISREG(info.st_mode) or info.st_size or getattr(info, 'st_file_attributes', 0) & _REPARSE:
             raise InputError('legacy output lock cannot be verified')
         legacy.unlink()
-    for path in destination.parent.glob('.' + destination.name + '.stage-*'):
+    prefix = '.' + destination.name + '.stage-'
+    for path in destination.parent.iterdir():
+        if not path.name.startswith(prefix):
+            continue
         if path.is_symlink() or path.is_file():
             path.unlink()
         elif path.is_dir():
