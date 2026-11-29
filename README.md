@@ -183,7 +183,7 @@ Expected: The deliberately changed PTS is reported as a mismatch and exits 1.
 Evidence uses handwritten rational-selection oracles, real self-authored videos, fresh ffprobe observations when available, PNG/manifest tampering, truncation rejection, logging restoration, exact-fraction round trips, streaming-memory instrumentation, budget-exhaustion controls, deterministic mixed-batch checks and publication-race controls. The required Ubuntu media lane verifies FFmpeg/ffprobe and runs real codec, truncation and mutation checks. It proves consistency for the supplied file and recorded tools, not recording completeness or cross-version decoder equality.
 
 ### Support status
-Version 0.1.3 supports Python 3.11+ with PyAV and local FFmpeg/ffprobe. CI keeps the normal Python matrix and adds a non-skipping Ubuntu media job with verified codec tools and mandatory mutation controls. The streaming, transaction and callback-isolation changes have completed independent scoped re-review; external real-world validation remains outstanding. Maintenance is best-effort with no SLA.
+Version 0.1.4 supports Python 3.11+ with PyAV and local FFmpeg/ffprobe. CI keeps the normal Python matrix and adds a non-skipping Ubuntu media job with verified codec tools and mandatory mutation controls. The streaming, transaction and callback-isolation changes have completed independent scoped re-review; external real-world validation remains outstanding. Maintenance is best-effort with no SLA.
 
 ### Limitations
 Output is CPU RGB24 in raw decoded orientation. Audio sync, HDR/colorimetric fidelity, rotation-aware presentation, GPU behavior, browser-accurate seeking, and cross-version decoder equality are not proven. The tool is not an OS security sandbox for hostile codec inputs.
