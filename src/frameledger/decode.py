@@ -8,7 +8,8 @@ import time
 import threading
 import av
 import numpy as np
-from .errors import InputError
+from .budgets import validate_budgets
+from .errors import BudgetExhausted,InputError
 from .local_io import local_path
 
 _LOG_LOCK=threading.RLock()
@@ -65,10 +66,7 @@ def scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,ma
 
 def _scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,max_seconds=120.0,
                 _on_frame=None,include_frames=False,_on_record=None,_diagnostics=()):
-    if any(type(n) is not int or n<=0 for n in [max_frames,max_pixels]):
-        raise InputError('frame and pixel budgets must be positive integers')
-    if not isinstance(max_seconds,(int,float)) or isinstance(max_seconds,bool) or not 0<max_seconds<=86400:
-        raise InputError('cooperative time budget must be in (0,86400] seconds')
+    validate_budgets(max_frames=max_frames,max_pixels=max_pixels,max_seconds=max_seconds)
     if stream_index is not None and (type(stream_index) is not int or stream_index<0):
         raise InputError('stream index must be a nonnegative integer')
     if type(include_frames) is not bool:
@@ -89,7 +87,7 @@ def _scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,m
                 selected=videos[0] if stream_index is None else next((s for s in videos if s.index==stream_index),None)
                 if selected is None:raise InputError('requested video stream does not exist')
                 if selected.width and selected.height and selected.width*selected.height>max_pixels:
-                    raise InputError('declared stream dimensions exceed pixel budget')
+                    raise BudgetExhausted('pixels',max_pixels,'decode incomplete: declared stream dimensions exceed pixel budget')
                 selected.thread_type='SLICE';selected.codec_context.thread_count=1
                 chosen=selected.index
                 decoder=dict(pyav=av.__version__,ffmpeg_libraries={k:list(v) for k,v in av.library_versions.items()},
@@ -98,9 +96,10 @@ def _scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,m
                     if any(level<=av.logging.ERROR for level,_,_ in _diagnostics):
                         raise InputError('FFmpeg error diagnostics: media decode incomplete')
                     if index>=max_frames:raise InputError('decode incomplete: frame budget exceeded')
-                    if time.monotonic()-started>max_seconds:raise InputError('decode incomplete: cooperative time budget exceeded')
+                    if time.monotonic()-started>max_seconds:
+                        raise BudgetExhausted('seconds',max_seconds,'decode incomplete: cooperative time budget exceeded')
                     if not frame.width or not frame.height or frame.width*frame.height>max_pixels:
-                        raise InputError('frame dimensions exceed pixel budget')
+                        raise BudgetExhausted('pixels',max_pixels,'decode incomplete: frame dimensions exceed pixel budget')
                     if frame.is_corrupt:raise InputError('decoder marked a corrupt frame')
                     if frame.pts is None or frame.time_base is None or frame.time_base<=0:
                         raise InputError('missing valid observed PTS/timebase')

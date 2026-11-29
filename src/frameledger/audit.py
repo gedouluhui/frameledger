@@ -9,8 +9,9 @@ import re
 import numpy as np
 from PIL import Image
 from . import __version__
+from .budgets import Budget
 from .decode import scan_video,rgb_hash
-from .errors import InputError
+from .errors import BudgetExhausted,InputError
 from .selection import StreamingSelector,parse_time
 from .preview import thumbnail_data
 from .local_io import local_path
@@ -115,14 +116,35 @@ def _same(a,b):
     return json.dumps(a,sort_keys=True,separators=(',',':'))==json.dumps(b,sort_keys=True,separators=(',',':'))
 
 
-def audit_manifest(path,manifest_path,*,max_frames=250000):
+def _budget_finding(exc):
+    return dict(code='budget_exhausted',detail=str(exc),budget=exc.budget,limit=exc.limit,sample=None)
+
+
+def _exhausted(report,exc):
+    report['status']='incomplete'
+    report['samples']=[]
+    report['coverage']='Incomplete: audit budget stopped evidence collection; no sample was verified.'
+    report['findings'].append(_budget_finding(exc))
+    return report
+
+
+def audit_manifest(path,manifest_path,*,max_frames=250000,max_pixels=16777216,max_seconds=120.0):
+    budget=Budget(max_frames=max_frames,max_pixels=max_pixels,max_seconds=max_seconds)
     manifest_path=local_path(manifest_path)
     m,manifest_digest=load_manifest(manifest_path)
     evidence=[png_path(manifest_path.parent,r['png']) for r in m['samples']]
     declared=dict(source=m['source'],decoder=m['decoder'],tool_version=m['tool_version'])
     selector=StreamingSelector(m['requests'],origin=m['origin'],policy=m['policy'])
     try:
-        observed=scan_video(path,m['source']['stream_index'],max_frames=max_frames,_on_record=selector)
+        budget.check()
+        observed=scan_video(path,m['source']['stream_index'],max_frames=max_frames,max_pixels=max_pixels,
+                            max_seconds=budget.remaining_seconds(),_on_record=selector)
+        budget.check()
+    except BudgetExhausted as exc:
+        return _exhausted(dict(schema_version=1,tool_version=__version__,status='incomplete',samples=[],declared=declared,
+                    source=dict(name=Path(path).name,stream_index=m['source']['stream_index'],sha256=None),
+                    decoder=None,origin=m['origin'],policy=m['policy'],manifest_sha256=manifest_digest,
+                    coverage='',findings=[]),exc)
     except InputError as exc:
         return dict(schema_version=1,tool_version=__version__,status='incomplete',samples=[],declared=declared,
                     source=dict(name=Path(path).name,stream_index=m['source']['stream_index'],sha256=None),
@@ -160,7 +182,11 @@ def audit_manifest(path,manifest_path,*,max_frames=250000):
     def capture(index,row):
         if index in selected:records[index]=row
     try:
-        second=scan_video(path,observed['source']['stream_index'],max_frames=max_frames,_on_record=capture)
+        second=scan_video(path,observed['source']['stream_index'],max_frames=max_frames,max_pixels=max_pixels,
+                          max_seconds=budget.remaining_seconds(),_on_record=capture)
+        budget.check()
+    except BudgetExhausted as exc:
+        return _exhausted(report,exc)
     except InputError as exc:
         if report['status']=='pass':
             report['status']='incomplete'
@@ -173,16 +199,21 @@ def audit_manifest(path,manifest_path,*,max_frames=250000):
     if set(records)!=selected:
         fail('selected_record_missing','A selected source record was not present in the fresh re-decode.')
         return report
-    for n,(claim,index,request,want,file) in enumerate(zip(m['samples'],indices,m['requests'],wanted,evidence)):
-        start_findings=len(report['findings'])
-        actual=records[index]
-        expected=dict(actual,request=request,request_media_time=str(want),error_seconds=str(Fraction(actual['media_time'])-want))
-        for key,value in expected.items():
-            if not _same(claim[key],value):fail('claim_'+key,f'Declared {key} does not match fresh source evidence.',n)
-        png=_png_evidence(file)
-        if png['sha256']!=claim['png_sha256']:fail('png_bytes','Exported PNG bytes differ from the claim.',n)
-        if png['rgb_sha256']!=actual['rgb_sha256']:fail('png_pixels','Exported PNG pixels differ from the selected source frame.',n)
-        report['samples'].append(dict(source_frame=actual,png_evidence=dict(png,path=claim['png']),
-            request=request,request_media_time=str(want),error_seconds=expected['error_seconds'],
-            evidence_status='verified' if len(report['findings'])==start_findings else 'mismatch',claim=claim))
+    try:
+        for n,(claim,index,request,want,file) in enumerate(zip(m['samples'],indices,m['requests'],wanted,evidence)):
+            budget.check()
+            start_findings=len(report['findings'])
+            actual=records[index]
+            expected=dict(actual,request=request,request_media_time=str(want),error_seconds=str(Fraction(actual['media_time'])-want))
+            for key,value in expected.items():
+                if not _same(claim[key],value):fail('claim_'+key,f'Declared {key} does not match fresh source evidence.',n)
+            png=_png_evidence(file)
+            budget.check()
+            if png['sha256']!=claim['png_sha256']:fail('png_bytes','Exported PNG bytes differ from the claim.',n)
+            if png['rgb_sha256']!=actual['rgb_sha256']:fail('png_pixels','Exported PNG pixels differ from the selected source frame.',n)
+            report['samples'].append(dict(source_frame=actual,png_evidence=dict(png,path=claim['png']),
+                request=request,request_media_time=str(want),error_seconds=expected['error_seconds'],
+                evidence_status='verified' if len(report['findings'])==start_findings else 'mismatch',claim=claim))
+    except BudgetExhausted as exc:
+        return _exhausted(report,exc)
     return report

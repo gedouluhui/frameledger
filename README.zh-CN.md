@@ -72,7 +72,7 @@ frameledger audit demo-output/synthetic-vfr.mkv demo-output/samples/tampered-man
 证据使用手写有理数选择 oracle、真实自生成视频、可用时独立的 ffprobe 观察、PNG/manifest 篡改、截断拒绝、日志恢复、精确分数往返、流式内存仪器断言和发布竞态控制。不静默跳过的 Ubuntu 媒体任务会验证 FFmpeg/ffprobe，并执行真实编解码、截断和变异检查。它证明所提供文件和所记录工具下的一致性，不证明录制完整性或跨版本解码器相等。
 
 ### 支持状态
-版本 0.1.3 支持 Python 3.11+、PyAV 和本地 FFmpeg/ffprobe。CI 保留正常 Python 矩阵，并增加不静默跳过的 Ubuntu 媒体任务，验证编解码工具并强制执行变异控制。流式索引、事务与回调隔离改动已完成独立 scoped re-review；外部真实验证仍待完成。维护为尽力而为，不提供 SLA。
+版本 0.1.4 支持 Python 3.11+、PyAV 和本地 FFmpeg/ffprobe。CI 保留正常 Python 矩阵，并增加不静默跳过的 Ubuntu 媒体任务，验证编解码工具并强制执行变异控制。流式索引、事务与回调隔离改动已完成独立 scoped re-review；外部真实验证仍待完成。维护为尽力而为，不提供 SLA。
 
 ### 限制
 输出为原始解码方向的 CPU RGB24。不证明音频同步、HDR/色彩保真、旋转感知呈现、GPU 行为、浏览器精确 seek 或跨版本解码器相等。该工具不是针对恶意编解码器输入的操作系统安全沙箱。

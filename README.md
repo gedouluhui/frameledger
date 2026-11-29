@@ -46,6 +46,9 @@ Output includes `manifest.json`, lossless RGB PNGs, a machine-readable report an
 | `--policy nearest` | Choose the nearest observed PTS; exact ties select the earlier frame |
 | `--policy previous` | Choose the last observed PTS not after the request |
 | `--stream N` | Select the absolute video-stream index, not its position among video streams |
+| `--max-frames N` | Stop before decoding more than `N` frames (default `250000`) |
+| `--max-seconds S` | Cooperative deadline for the whole sample/audit operation, including both decode passes and evidence checks (default `120`) |
+| `--max-pixels N` | Maximum decoded pixels per frame (default `16777216`) |
 
 Decimal and rational request strings are evaluated exactly. No `index / FPS` approximation enters selection. The request domain is the closed interval from the first to the last observed PTS—not a guessed final frame duration. `previous` is not a general guarantee about a player's displayed frame, especially across gaps.
 
@@ -59,11 +62,37 @@ The audit compares claims against fresh observations and real PNG pixels. Report
 
 | Exit | Meaning |
 |---|---|
-| `0` | Successful export, or complete matching audit (read the reported status) |
-| `1` | Complete audit found a mismatch |
+| `0` | Successful export, complete matching audit, or batch with every item passing |
+| `1` | Complete audit/batch found a mismatch, with no incomplete or invalid batch item |
 | `2` | Invalid input or incomplete/incomparable verification |
 
-A decoder-budget stop produces an `incomplete` audit report with no verified samples. A tool/decoder version difference makes pixel equivalence incomparable, but a wrong pixel-format/orientation claim is a confirmed mismatch regardless of version, and confirmed failures are never downgraded by version ambiguity. Source basename is part of the explicit contract: renaming an otherwise identical source is reported separately from byte identity.
+A time/pixel budget stop produces an `incomplete` report with no verified samples. Sampling publishes only the incomplete report and HTML—never a manifest or partial PNG evidence. Audit keeps the declared metadata separate from observed facts. Limits must be positive; time must be finite and at most `86400` seconds. The time limit is checked cooperatively between frames and around evidence checks, so it cannot interrupt a stuck native decoder or file read. A tool/decoder version difference makes pixel equivalence incomparable, but a wrong pixel-format/orientation claim is a confirmed mismatch regardless of version, and confirmed failures are never downgraded by version ambiguity. Source basename is part of the explicit contract: renaming an otherwise identical source is reported separately from byte identity.
+
+### Bounded dataset batches
+
+`batch` audits a dataset manifest serially, with the same positive `--max-frames`, `--max-seconds` and `--max-pixels` limits applied to each item. The time limit is per item, not a deadline for the entire dataset. Relative video and sample-manifest paths resolve from the dataset manifest's directory; ordinary absolute local paths are also accepted. Network/UNC paths and symlink/reparse traversal remain unsupported.
+
+Use a schema-1 JSON object, a JSON array, JSONL, or NDJSON. Each item has exactly two string fields:
+
+```json
+{
+  "schema_version": 1,
+  "items": [
+    {"video": "videos/a.mkv", "manifest": "samples/a/manifest.json"},
+    {"video": "videos/b.mkv", "manifest": "samples/b/manifest.json"}
+  ]
+}
+```
+
+```sh
+frameledger batch dataset.json --max-seconds 30 --max-pixels 4194304 --out dataset-audit
+```
+
+The equivalent JSONL/NDJSON form is one `{"video":"...","manifest":"..."}` object per line (use a `.jsonl` or `.ndjson` suffix). Dataset entries are limited to 1 MiB each and paths to 4096 characters. The reader and aggregate writer stream entries instead of retaining the dataset list; only counts and the current item/report are retained.
+
+`dataset-audit/aggregate.json` contains deterministic `summary` counts, status, budgets and an `items` array in manifest order. `generated_at` is the only intentionally variable field across identical reruns. Every completed item also has `items/item-000001/report.json` and `index.html`. Findings include a `location` with the 1-based `item`, relative report path and, when applicable, the 0-based `sample`. Invalid item inputs are isolated as `error` entries with their dataset item/manifest location; malformed dataset structure or an output write failure aborts the transaction without publishing a partial batch.
+
+Batch status is `incomplete` if any item is incomplete or invalid, otherwise `fail` if any complete item mismatches, otherwise `pass`. This preserves fail-closed precedence while retaining passing and mismatching item evidence for inspection.
 
 ## What this version does not prove
 
@@ -74,24 +103,29 @@ A decoder-budget stop produces an `incomplete` audit report with no verified sam
 
 Only ordinary local media is supported. UNC paths, mapped remote drives, symlinks/reparse traversal and nested media I/O are rejected. Container/protocol allowlists exclude playlist/concat/sequence workflows. These checks are **not an OS security sandbox**: use up-to-date decoders and do not treat this package as a way to safely execute arbitrary hostile codec inputs.
 
-Defaults: 8 GiB source bytes, 250,000 decoded frames, 16,777,216 pixels/frame, 128 samples, 16 MiB manifest, 64 MiB/PNG. Full sequential decoding favors evidence over speed. The 120-second deadline is checked cooperatively between frames; it cannot interrupt a stuck native decoder or file read.
+Defaults: 8 GiB source bytes, 250,000 decoded frames, 16,777,216 pixels/frame, 128 samples, 16 MiB sample manifest, 64 MiB/PNG, 1 MiB/dataset entry. The 120-second deadline covers one sample/audit operation (or one batch item), including both decode passes and evidence checks; it is checked cooperatively between frames and cannot interrupt a stuck native decoder or file read. Full sequential decoding favors evidence over speed.
 
 FrameLedger temporarily enables per-thread FFmpeg error capture and disables repeated-message suppression, restoring the previous logging settings afterward. Its scans are serialized in-process; do not run it concurrently with unrelated PyAV operations that change global logging. Use separate processes for parallel jobs.
 
 `scan_video()` hashes the exact schema-1 canonical JSON array incrementally—`[` + comma-separated `json.dumps(row, sort_keys=True, separators=(',', ':'))` + `]`—without retaining the frame list. The default result contains `frame_count` and `index_sha256` but no `frames` key. This preserves existing index hashes while keeping scan metadata memory bounded by the current frame and any explicitly retained selections (at most 128 requests). Pass `include_frames=True` only for deliberate small, trusted inspections that need every legacy row; normal sampling and audit paths do not use it.
 
-Input files are read-only; output directories must be new. Sample, demo and report publication share one OS-backed per-destination guard in a fixed per-user cache. The guard is released automatically on process exit; the next cooperating writer removes stale staging and verified empty legacy locks before starting. POSIX publication atomically reserves the destination name before rename, so a concurrently created empty directory cannot be replaced. Bounded transient `PermissionError` retries remain. This is not hostile-filesystem or power-loss atomicity. Reports contain video thumbnails and filenames: review your own report before sharing. There is no telemetry or runtime upload.
+Input files are read-only; output directories must be new. Sample, demo, report and batch publication share one OS-backed per-destination guard in a fixed per-user cache. The guard is released automatically on process exit; the next cooperating writer removes stale staging and verified empty legacy locks before starting. POSIX publication atomically reserves the destination name before rename, so a concurrently created empty directory cannot be replaced. Bounded transient `PermissionError` retries remain. This is not hostile-filesystem or power-loss atomicity. Reports contain video thumbnails and filenames: review your own report before sharing. There is no telemetry or runtime upload.
 
 ## Python API
 
 ```python
 from frameledger.manifest import sample_video
 from frameledger.audit import audit_manifest
+from frameledger.batch import audit_dataset
 from frameledger.decode import scan_video
 
-sample_video("video.mkv", ["0", "0.14"], "samples", policy="nearest", origin="first-frame")
-result = audit_manifest("video.mkv", "samples/manifest.json")
+sample_video("video.mkv", ["0", "0.14"], "samples", policy="nearest", origin="first-frame",
+             max_seconds=120, max_pixels=16777216)
+result = audit_manifest("video.mkv", "samples/manifest.json", max_seconds=120, max_pixels=16777216)
 print(result["status"])  # pass, fail, or incomplete
+
+batch = audit_dataset("dataset.json", "dataset-audit", max_seconds=30, max_pixels=4194304)
+print(batch["summary"])  # counts only; aggregate JSON is written transactionally
 
 summary = scan_video("video.mkv")  # frame_count + index_sha256; no frame list
 # Explicit legacy inspection only; avoid this for large/untrusted inputs:
@@ -113,7 +147,7 @@ python scripts/test_mutants.py  # requires both ffmpeg and ffprobe; mutates priv
 python -m build
 ```
 
-Tests use handwritten rational selection oracles, real self-authored videos, separate ffprobe observations when available, PNG/manifest tampering, repeated truncation rejection, logging restoration, exact-fraction round trips, bounded streaming-memory instrumentation, publication-race controls, and failure/incomplete status checks. The normal Python matrix tests the installed wheel without a source `PYTHONPATH`. A separate non-skipping Ubuntu media job installs and verifies both `ffmpeg -version` and `ffprobe -version`, then runs the full suite, explicit H264/B-frame and truncated-media tests, every named mutant, distribution builds and an outside-checkout demo. Missing media tools fail that job; they are not silently skipped. Whether the job is required for merge depends on external branch-protection settings. Local non-media runs can still report visible skips.
+Tests use handwritten rational selection oracles, real self-authored videos, separate ffprobe observations when available, PNG/manifest tampering, repeated truncation rejection, logging restoration, exact-fraction round trips, bounded streaming-memory instrumentation, time/pixel budget exhaustion, mixed dataset batches, per-item failure locations, timestamp-normalized byte stability, publication-race controls, and failure/incomplete status checks. The normal Python matrix tests the installed wheel without a source `PYTHONPATH`. A separate non-skipping Ubuntu media job installs and verifies both `ffmpeg -version` and `ffprobe -version`, then runs the full suite, explicit H264/B-frame and truncated-media tests, every named mutant, distribution builds and an outside-checkout demo. Missing media tools fail that job; they are not silently skipped. Whether the job is required for merge depends on external branch-protection settings. Local non-media runs can still report visible skips.
 
 An independent first review identified boundary defects; an independent re-review then confirmed several fixes and found four remaining gaps: mixed-separator UNC paths reaching drive queries, confirmed metadata failures masked by version incomparability, non-transactional report publication, and origin/domain contradictions escaping as bare errors. Version 0.1.1 addresses these with targeted regression tests, and the source archive now carries its test helpers, mutation script and demo pages with a build-from-sdist verifier. **A fresh independent re-review of 0.1.1 is still outstanding.** Treat this as an early, explicitly scoped release—not a production certification. External real-world user validation is also outstanding.
 
@@ -146,10 +180,10 @@ frameledger audit demo-output/synthetic-vfr.mkv demo-output/samples/tampered-man
 Expected: The deliberately changed PTS is reported as a mismatch and exits 1.
 
 ### Evidence and coverage boundaries
-Evidence uses handwritten rational-selection oracles, real self-authored videos, fresh ffprobe observations when available, PNG/manifest tampering, truncation rejection, logging restoration, exact-fraction round trips, streaming-memory instrumentation and publication-race controls. The required Ubuntu media lane verifies FFmpeg/ffprobe and runs real codec, truncation and mutation checks. It proves consistency for the supplied file and recorded tools, not recording completeness or cross-version decoder equality.
+Evidence uses handwritten rational-selection oracles, real self-authored videos, fresh ffprobe observations when available, PNG/manifest tampering, truncation rejection, logging restoration, exact-fraction round trips, streaming-memory instrumentation, budget-exhaustion controls, deterministic mixed-batch checks and publication-race controls. The required Ubuntu media lane verifies FFmpeg/ffprobe and runs real codec, truncation and mutation checks. It proves consistency for the supplied file and recorded tools, not recording completeness or cross-version decoder equality.
 
 ### Support status
-Version 0.1.3 supports Python 3.11+ with PyAV and local FFmpeg/ffprobe. CI keeps the normal Python matrix and adds a non-skipping Ubuntu media job with verified codec tools and mandatory mutation controls. The streaming, transaction and callback-isolation changes have completed independent scoped re-review; external real-world validation remains outstanding. Maintenance is best-effort with no SLA.
+Version 0.1.4 supports Python 3.11+ with PyAV and local FFmpeg/ffprobe. CI keeps the normal Python matrix and adds a non-skipping Ubuntu media job with verified codec tools and mandatory mutation controls. The streaming, transaction and callback-isolation changes have completed independent scoped re-review; external real-world validation remains outstanding. Maintenance is best-effort with no SLA.
 
 ### Limitations
 Output is CPU RGB24 in raw decoded orientation. Audio sync, HDR/colorimetric fidelity, rotation-aware presentation, GPU behavior, browser-accurate seeking, and cross-version decoder equality are not proven. The tool is not an OS security sandbox for hostile codec inputs.

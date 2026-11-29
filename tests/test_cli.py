@@ -45,6 +45,49 @@ class CLITests(unittest.TestCase):
         self.assertFalse((self.root/'bad').exists())
         self.assertEqual(self.cli('sample',self.video,'--times','0','--out',self.root).returncode,2)
 
+    def test_budget_flags_reject_invalid_limits_without_output(self):
+        valid = self.root / 'valid-samples'
+        self.assertEqual(self.cli('sample', self.video, '--times', '0', '--out', valid).returncode, 0)
+        cases = [
+            ('sample', '--max-seconds', '0'), ('sample', '--max-seconds', 'nan'),
+            ('sample', '--max-seconds', '86401'), ('sample', '--max-pixels', '0'),
+            ('audit', '--max-seconds', '-1'), ('audit', '--max-seconds', 'inf'),
+            ('audit', '--max-pixels', '-1'),
+        ]
+        for command, flag, value in cases:
+            out = self.root / f'bad-{command}-{flag[2:]}-{value}'
+            args = [command, self.video]
+            if command == 'sample':
+                args += ['--times', '0']
+            else:
+                args += [valid / 'manifest.json']
+            p = self.cli(*args, flag, value, '--out', out)
+            with self.subTest(command=command, flag=flag, value=value):
+                self.assertEqual(p.returncode, 2, p.stderr)
+                self.assertFalse(out.exists())
+
+    def test_pixel_budget_exhaustion_writes_fail_closed_reports(self):
+        samples = self.root / 'budget-samples'
+        p = self.cli('sample', self.video, '--times', '0', '--max-pixels', '1', '--out', samples)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        sampled = json.loads((samples / 'report.json').read_text())
+        self.assertEqual(sampled['status'], 'incomplete')
+        self.assertEqual(sampled['samples'], [])
+        self.assertEqual(sampled['findings'][0]['code'], 'budget_exhausted')
+        self.assertEqual(sampled['findings'][0]['budget'], 'pixels')
+        self.assertFalse((samples / 'manifest.json').exists())
+
+        normal = self.root / 'normal-samples'
+        self.assertEqual(self.cli('sample', self.video, '--times', '0', '--out', normal).returncode, 0)
+        audit = self.root / 'budget-audit'
+        p = self.cli('audit', self.video, normal / 'manifest.json', '--max-pixels', '1', '--out', audit)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        report = json.loads((audit / 'report.json').read_text())
+        self.assertEqual(report['status'], 'incomplete')
+        self.assertEqual(report['samples'], [])
+        self.assertEqual(report['findings'][0]['code'], 'budget_exhausted')
+        self.assertEqual(report['findings'][0]['budget'], 'pixels')
+
     def test_demo_runs_both_controls(self):
         out=self.root/'demo'
         p=self.cli('demo','--out',out)
