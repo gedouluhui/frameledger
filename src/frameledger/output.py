@@ -501,12 +501,19 @@ def _publish(staged, destination):
 
 
 @contextmanager
+def destination_guard(destination):
+    """Hold the OS-backed exclusive guard for one destination's full transaction."""
+    with _acquisition_guard(local_path(destination)):
+        yield
+
+
+@contextmanager
 def output_transaction(destination):
     destination = local_path(destination)
     if os.name != 'posix' and os.path.lexists(destination):
         raise InputError('output exists; choose a new directory')
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with _acquisition_guard(destination):
+    with destination_guard(destination):
         _remove_stale(destination)
         if os.path.lexists(destination):
             raise InputError('output appeared during reservation')

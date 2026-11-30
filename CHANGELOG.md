@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- Add opt-in `batch --resume` with atomic, checksummed per-item checkpoints keyed by entry position/path, source and sample-evidence hashes, decoder fingerprint, tool version, and budgets; unchanged completed items skip while changed or corrupt evidence reruns, and interrupted state remains incomplete.
+- Add a self-contained root `index.html` fleet dashboard with status counts, text/status/finding-code filters, item and report deep links, located finding codes, and offline 50-item static pagination, covered by a 1,000-item regression.
+- Document resumable fleet operation and run CI for explicit `v*` tags while preserving branch, pull-request, and manual triggers.
+
 ## 0.1.3 — 2026-11-29
 
 - Recover crashed POSIX publication by atomically moving a matching empty destination reservation into private no-replace recovery state, verifying its identity before cleanup, and recognizing completed exchanges by their private reservation and published payload identities.

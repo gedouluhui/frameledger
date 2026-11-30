@@ -37,13 +37,16 @@ def main(argv=None):
                        help='per-item cooperative deadline in seconds (0, 86400]')
     batch.add_argument('--max-pixels',type=int,default=16777216,
                        help='maximum decoded pixels per frame for each item')
+    batch.add_argument('--resume',action='store_true',
+                       help='resume an interrupted checkpointed batch in an existing output directory')
     batch.add_argument('--out',type=Path,required=True)
     demo=subs.add_parser('demo',help='Create real VFR video and run positive/tampered controls')
     demo.add_argument('--out',type=Path,required=True)
     args=parser.parse_args(argv)
     try:
         args.out=local_path(args.out)
-        if args.out.exists():raise InputError('output exists; choose a new directory')
+        if args.out.exists() and not (args.command=='batch' and args.resume):
+            raise InputError('output exists; choose a new directory')
         if args.command=='sample':
             from .manifest import sample_video
             r=sample_video(args.video,args.times.split(','),args.out,policy=args.policy,origin=args.origin,
@@ -60,7 +63,7 @@ def main(argv=None):
         elif args.command=='batch':
             from .batch import audit_dataset
             r=audit_dataset(args.manifest,args.out,max_frames=args.max_frames,max_pixels=args.max_pixels,
-                            max_seconds=args.max_seconds)
+                            max_seconds=args.max_seconds,resume=args.resume)
             result=dict(status=r['status'],summary=r['summary'])
             code={'pass':0,'fail':1,'incomplete':2}[r['status']]
         else:

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>FrameLedger · Fleet audit</title>
+<style>
+:root{color-scheme:light;--ink:#17243a;--muted:#5a687d;--line:#d6dce6;--paper:#fff;--wash:#f2f4f8;--blue:#245bb5;--pass:#14725f;--fail:#a33d32;--incomplete:#8a5a12;--error:#754c86;--shadow:0 14px 38px #17243a12}
+*{box-sizing:border-box}body{margin:0;background:var(--wash);color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif}button,input,select{font:inherit}button,select,input{border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink)}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #245bb5;outline-offset:2px}a{color:var(--blue)}header{background:var(--paper);border-bottom:1px solid var(--line)}.top{max-width:1320px;margin:auto;padding:25px 28px;display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{display:flex;align-items:center;gap:14px}.mark{width:42px;height:42px;border-radius:11px;background:var(--ink);color:white;display:grid;place-items:center;font:700 18px Consolas,monospace}h1{margin:0;font:750 25px/1.1 "Trebuchet MS","Segoe UI",sans-serif;letter-spacing:-.5px}.top p{margin:5px 0 0;color:var(--muted)}.badge{border-radius:999px;padding:8px 14px;font:700 11px Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;background:#e5edf9;color:#214f96}.badge.pass{background:#dcefe9;color:var(--pass)}.badge.fail{background:#f8e4df;color:var(--fail)}.badge.incomplete{background:#fbefd8;color:var(--incomplete)}main{max-width:1320px;margin:26px auto 44px;padding:0 28px}.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:18px}.card{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:16px 18px;box-shadow:0 5px 16px #17243a08}.card span{display:block;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}.card strong{display:block;margin-top:5px;font:750 27px/1.1 Consolas,monospace}.card.pass strong{color:var(--pass)}.card.fail strong{color:var(--fail)}.card.incomplete strong{color:var(--incomplete)}.card.error strong{color:var(--error)}.panel{background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}.controls{display:flex;align-items:end;gap:12px;padding:17px 18px;border-bottom:1px solid var(--line);background:#fafbfd}.control{display:grid;gap:5px}.control label{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}.control.search{flex:1}.control input,.control select{min-height:38px;padding:7px 10px}.control.search input{width:100%}.clear{min-height:38px;padding:7px 13px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:900px}th{text-align:left;color:var(--muted);font-size:11px;letter-spacing:.07em;text-transform:uppercase;background:#f7f9fc;border-bottom:1px solid var(--line);padding:11px 14px}td{border-bottom:1px solid #e8ecf2;padding:13px 14px;vertical-align:top}tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#f8faff}tbody tr:target{background:#eaf1fd}.item-link{font:700 13px Consolas,monospace;text-decoration:none}.status{display:inline-block;border-radius:999px;padding:4px 9px;font:700 10px Consolas,monospace;text-transform:uppercase;letter-spacing:.05em;background:#e9edf4;color:#48586e}.status.pass{background:#dcefe9;color:var(--pass)}.status.fail{background:#f8e4df;color:var(--fail)}.status.incomplete{background:#fbefd8;color:var(--incomplete)}.status.error{background:#eee5f3;color:var(--error)}.path{max-width:430px;overflow-wrap:anywhere}.path strong{display:block;font:12px Consolas,monospace}.path small{display:block;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}.findings{display:grid;gap:5px;min-width:210px}.finding{font:11px Consolas,monospace;color:var(--fail);overflow-wrap:anywhere}.finding.location{color:var(--muted);font:10px "Segoe UI",system-ui,sans-serif}.none{color:var(--muted)}.evidence{display:flex;gap:10px;white-space:nowrap}.evidence a{font-size:12px}.pagination{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:13px 18px;border-top:1px solid var(--line);background:#fafbfd}.pagination .buttons{display:flex;align-items:center;gap:8px}.pagination button{min-height:34px;padding:5px 11px}.pagination select{min-height:34px;padding:5px 8px}.page-info{color:var(--muted);font-size:12px}.empty{padding:36px;text-align:center;color:var(--muted)}.hidden{display:none}footer{max-width:1320px;margin:0 auto;padding:0 28px 30px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:20px}code{font-family:Consolas,monospace}@media(max-width:850px){.top{padding:20px 18px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.cards .card:first-child{grid-column:1/-1}main{padding:0 14px;margin-top:18px}.controls{align-items:stretch;flex-direction:column}.pagination{align-items:flex-start;flex-direction:column}footer{padding:0 18px 24px;display:block}.top p{max-width:260px}}
+</style>
+</head>
+<body>
+<header><div class="top"><div class="brand"><div class="mark" aria-hidden="true">FL</div><div><h1>FrameLedger fleet audit</h1><p>Local evidence ledger · fresh source decoding · no network access</p></div></div><span id="overall-status" class="badge"></span></div></header>
+<main>
+<section class="cards" aria-label="Status counts">
+<div class="card"><span>Total items</span><strong id="count-total">0</strong></div>
+<div class="card pass"><span>Pass</span><strong id="count-pass">0</strong></div>
+<div class="card fail"><span>Fail</span><strong id="count-fail">0</strong></div>
+<div class="card incomplete"><span>Incomplete</span><strong id="count-incomplete">0</strong></div>
+<div class="card error"><span>Error</span><strong id="count-error">0</strong></div>
+</section>
+<section class="panel" aria-label="Fleet items">
+<div class="controls">
+<div class="control search"><label for="search">Search item paths</label><input id="search" type="search" placeholder="Video or sample manifest" autocomplete="off"></div>
+<div class="control"><label for="status-filter">Status</label><select id="status-filter"><option value="">All statuses</option><option value="pass">Pass</option><option value="fail">Fail</option><option value="incomplete">Incomplete</option><option value="error">Error</option></select></div>
+<div class="control"><label for="code-filter">Finding code</label><select id="code-filter"><option value="">All finding codes</option></select></div>
+<button id="clear-filters" class="clear" type="button">Clear filters</button>
+</div>
+<div class="table-wrap"><table><thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Source / sample</th><th scope="col">Located findings</th><th scope="col">Evidence</th></tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty hidden">No items match these filters.</div></div>
+<nav class="pagination" aria-label="Item pages"><div class="buttons"><button id="previous" type="button">Previous</button><span id="page-info" class="page-info"></span><button id="next" type="button">Next</button></div><div class="control"><label for="page-select">Jump to page</label><select id="page-select"></select></div></nav>
+</section>
+</main>
+<footer><span>Generated <span id="generated-at"></span> · <code>frameledger</code> <span id="tool-version"></span></span><span>Consistency evidence is not a digital signature. Nothing is uploaded.</span></footer>
+<script type="application/json" id="fleet-data">__FLEET_DATA__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('fleet-data').textContent);
+const $=id=>document.getElementById(id);
+const state={page:1,status:'',code:'',search:''};
+let visible=[];
+const pad=n=>String(n).padStart(6,'0');
+const itemId=n=>'item-'+pad(n);
+for(const key of ['total','pass','fail','incomplete','error'])$('count-'+key).textContent=data.summary[key];
+$('overall-status').textContent=data.status;
+$('overall-status').className='badge '+data.status;
+$('generated-at').textContent=data.generated_at;
+$('tool-version').textContent=data.tool_version;
+const codes=[...new Set(data.items.flatMap(item=>(item.findings||[]).map(f=>f.code)))].sort();
+for(const code of codes){const option=document.createElement('option');option.value=code;option.textContent=code;$('code-filter').append(option)}
+function matches(item){if(state.status&&item.status!==state.status)return false;if(state.code&&!(item.findings||[]).some(f=>f.code===state.code))return false;const query=state.search.toLocaleLowerCase();return !query||((item.video+' '+item.manifest).toLocaleLowerCase().includes(query))}
+function cell(row,className,text){const td=document.createElement('td');if(className)td.className=className;if(text!==undefined)td.textContent=text;row.append(td);return td}
+function render(){const start=(state.page-1)*data.page_size,pageItems=visible.slice(start,start+data.page_size);$('rows').replaceChildren();for(const item of pageItems){const row=document.createElement('tr');row.id=itemId(item.item);row.dataset.item=String(item.item);const link=document.createElement('a');link.className='item-link';link.href='#'+row.id;link.textContent='#'+pad(item.item);cell(row,'', '').append(link);const status=document.createElement('span');status.className='status '+item.status;status.textContent=item.status;cell(row).append(status);const path=document.createElement('div');path.className='path';const video=document.createElement('strong');video.textContent=item.video;const manifest=document.createElement('small');manifest.textContent=item.manifest;path.append(video,manifest);cell(row).append(path);const findings=document.createElement('div');findings.className='findings';if(!(item.findings||[]).length){const none=document.createElement('span');none.className='none';none.textContent='No findings';findings.append(none)}for(const finding of item.findings||[]){const code=document.createElement('span');code.className='finding';code.textContent=finding.code;const location=finding.location||{};const where=document.createElement('span');where.className='finding location';where.textContent='item '+(location.item??item.item)+(location.sample===undefined?'':' · sample '+location.sample);findings.append(code,where)}cell(row).append(findings);const evidence=document.createElement('div');evidence.className='evidence';if(item.report){for(const [label,href] of [['Report JSON',item.report],['Report HTML',item.report.replace(/report\.json$/,'index.html')]]){const a=document.createElement('a');a.href=href;a.textContent=label;evidence.append(a)}}else{const none=document.createElement('span');none.className='none';none.textContent='No report';evidence.append(none)}cell(row).append(evidence);$('rows').append(row)}
+$('empty').classList.toggle('hidden',visible.length!==0);const pages=Math.max(1,Math.ceil(visible.length/data.page_size));$('page-info').textContent='Page '+state.page+' of '+pages+' · '+visible.length+' item'+(visible.length===1?'':'s');$('previous').disabled=state.page<=1;$('next').disabled=state.page>=pages;const selector=$('page-select');selector.replaceChildren();for(let page=1;page<=pages;page++){const option=document.createElement('option');option.value=String(page);option.textContent='Page '+page;option.selected=page===state.page;selector.append(option)}}
+function apply(reset=true){visible=data.items.filter(matches);if(reset)state.page=1;const pages=Math.max(1,Math.ceil(visible.length/data.page_size));state.page=Math.min(state.page,pages);render()}
+function clear(){$('search').value='';$('status-filter').value='';$('code-filter').value='';state.search='';state.status='';state.code='';apply()}
+$('search').addEventListener('input',event=>{state.search=event.target.value;apply()});
+$('status-filter').addEventListener('change',event=>{state.status=event.target.value;apply()});
+$('code-filter').addEventListener('change',event=>{state.code=event.target.value;apply()});
+$('clear-filters').addEventListener('click',clear);
+$('previous').addEventListener('click',()=>{if(state.page>1){state.page--;render()}});
+$('next').addEventListener('click',()=>{state.page++;render()});
+$('page-select').addEventListener('change',event=>{state.page=Number(event.target.value);render()});
+function openHash(){const match=location.hash.match(/^#item-(\d+)$/);if(!match)return;const number=Number(match[1]),index=data.items.findIndex(item=>item.item===number);if(index<0)return;clear();state.page=Math.floor(index/data.page_size)+1;render();requestAnimationFrame(()=>document.getElementById(itemId(number))?.scrollIntoView({block:'center'}))}
+window.addEventListener('hashchange',openHash);
+apply();openHash();
+</script>
+</body>
+</html>
