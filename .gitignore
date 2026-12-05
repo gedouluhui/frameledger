@@ -12,3 +12,6 @@ artifacts/
 demo-output/
 .env
 *.log
+
+# Local verification virtualenvs
+.venv*/

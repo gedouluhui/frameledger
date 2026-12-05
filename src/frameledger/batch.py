@@ -1,10 +1,9 @@
 """Streaming dataset audits with deterministic, transactional summaries."""
-from datetime import datetime,timezone
 import json
 import math
 import os
-from pathlib import Path
 import shutil
+from datetime import UTC, datetime
 
 from . import __version__
 from .audit import audit_manifest
@@ -14,8 +13,16 @@ from .fleet import write_fleet
 from .local_io import local_path
 from .output import destination_guard, output_transaction
 from .report import _write_into
-from .resume import (RESUME_FILE, artifacts_valid, checkpoint, decoder_fingerprint,
-                     item_identity, load_state, new_state, publish_item)
+from .resume import (
+    RESUME_FILE,
+    artifacts_valid,
+    checkpoint,
+    decoder_fingerprint,
+    item_identity,
+    load_state,
+    new_state,
+    publish_item,
+)
 
 MAX_ENTRY_BYTES=1024*1024
 _READ_CHUNK=64*1024
@@ -256,7 +263,7 @@ def audit_dataset(manifest_path,out_dir,*,max_frames=250000,max_pixels=16777216,
         status=('incomplete' if counts['incomplete'] or counts['error'] else
                 'fail' if counts['fail'] else 'pass')
         header=dict(schema_version=1,tool_version=__version__,
-                    generated_at=datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00','Z'),
+                    generated_at=datetime.now(UTC).isoformat(timespec='seconds').replace('+00:00','Z'),
                     status=status,summary=counts,
                     budgets=dict(max_frames=max_frames,max_pixels=max_pixels,max_seconds=max_seconds))
         _write_aggregate(staging,header,body)

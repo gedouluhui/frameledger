@@ -1,8 +1,9 @@
-from fractions import Fraction as F
 import itertools
 import unittest
-from frameledger.selection import StreamingSelector, select_indices, parse_time
+from fractions import Fraction as F
+
 from frameledger.errors import InputError
+from frameledger.selection import StreamingSelector, parse_time, select_indices
 
 
 class SelectionTests(unittest.TestCase):

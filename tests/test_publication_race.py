@@ -1,16 +1,17 @@
 import errno
-from contextlib import contextmanager, nullcontext
 import json
 import os
-from pathlib import Path
 import shutil
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from fixtures import make_video
+
 from frameledger import output as output_module
 from frameledger.demo import make_demo
 from frameledger.errors import InputError
@@ -107,7 +108,6 @@ class OutputOwnershipTests(unittest.TestCase):
     def test_foreign_swap_after_exchange_preserves_private_reservation(self):
         destination = self.root/'release'
         foreign_holder = self.root/'foreign-holder'
-        payload = None
 
         def swap(path, target):
             simulated_exchange(path, target)
@@ -117,11 +117,9 @@ class OutputOwnershipTests(unittest.TestCase):
 
         with posix_transaction_filesystem(), \
                 patch('frameledger.output._rename_exchange_posix', swap), \
-                self.assertRaises(InputError):
-            with output_transaction(destination) as staging:
-                stage = staging.parent
-                payload = staging
-                (staging/'result.txt').write_text('complete', encoding='utf-8')
+                self.assertRaises(InputError), output_transaction(destination) as staging:
+            stage = staging.parent
+            (staging/'result.txt').write_text('complete', encoding='utf-8')
         self.assertEqual((destination/'foreign.txt').read_text(encoding='utf-8'), 'foreign')
         self.assertEqual((foreign_holder/'result.txt').read_text(encoding='utf-8'), 'complete')
         self.assertTrue(stage.is_dir())
@@ -142,10 +140,9 @@ class OutputOwnershipTests(unittest.TestCase):
 
         with posix_transaction_filesystem(), \
                 patch('frameledger.output._rename_exchange_posix', swap_private), \
-                self.assertRaises(InputError):
-            with output_transaction(destination) as staging:
-                payload = staging
-                (staging/'result.txt').write_text('complete', encoding='utf-8')
+                self.assertRaises(InputError), output_transaction(destination) as staging:
+            payload = staging
+            (staging/'result.txt').write_text('complete', encoding='utf-8')
         self.assertEqual((destination/'result.txt').read_text(encoding='utf-8'), 'complete')
         self.assertTrue(private_holder.is_dir())
         self.assertEqual(list(private_holder.iterdir()), [])
@@ -288,11 +285,10 @@ class OutputOwnershipTests(unittest.TestCase):
 
     def test_posix_success_exchanges_payload_and_cleans_private_reservation(self):
         destination = self.root/'out'
-        with posix_transaction_filesystem():
-            with output_transaction(destination) as staging:
-                stage = staging.parent
-                payload_identity = self.identity(staging)
-                (staging/'result.txt').write_text('complete', encoding='utf-8')
+        with posix_transaction_filesystem(), output_transaction(destination) as staging:
+            stage = staging.parent
+            payload_identity = self.identity(staging)
+            (staging/'result.txt').write_text('complete', encoding='utf-8')
         self.assertEqual((destination/'result.txt').read_text(encoding='utf-8'), 'complete')
         self.assertEqual(self.identity(destination), payload_identity)
         self.assertFalse(stage.exists())
@@ -303,10 +299,9 @@ class OutputOwnershipTests(unittest.TestCase):
         with posix_transaction_filesystem(), \
                 patch('frameledger.output._rename_noreplace_posix', native), \
                 patch('frameledger.output.sys.platform', 'freebsd'), \
-                self.assertRaises(InputError):
-            with output_transaction(destination) as staging:
-                stage = staging.parent
-                (staging/'result.txt').write_text('complete', encoding='utf-8')
+                self.assertRaises(InputError), output_transaction(destination) as staging:
+            stage = staging.parent
+            (staging/'result.txt').write_text('complete', encoding='utf-8')
         self.assertFalse(destination.exists())
         self.assertTrue((stage/'.stage.json').is_file())
         self.assertEqual((stage/'payload'/'result.txt').read_text(encoding='utf-8'), 'complete')
@@ -528,9 +523,8 @@ class PublicationRaceTests(unittest.TestCase):
     def test_empty_destination_without_reservation_marker_is_refused(self):
         destination = self.root/'unmarked'
         destination.mkdir()
-        with self.assertRaises(InputError):
-            with output_transaction(destination):
-                self.fail('an unmarked empty destination must not be reused')
+        with self.assertRaises(InputError), output_transaction(destination):
+            self.fail('an unmarked empty destination must not be reused')
         self.assertTrue(destination.is_dir())
         self.assertEqual(list(destination.iterdir()), [])
 
@@ -545,9 +539,8 @@ class PublicationRaceTests(unittest.TestCase):
         write_stage_metadata(stale, destination, stale/'payload')
         output_module._write_reservation_marker(
             stale, destination, output_module._reservation_identity(other))
-        with output_module._acquisition_guard(destination):
-            with self.assertRaises(InputError):
-                output_module._remove_stale(destination)
+        with output_module._acquisition_guard(destination), self.assertRaises(InputError):
+            output_module._remove_stale(destination)
         self.assertTrue(destination.is_dir())
         self.assertEqual(list(destination.iterdir()), [])
         self.assertTrue(stale.exists())
@@ -562,9 +555,8 @@ class PublicationRaceTests(unittest.TestCase):
         write_stage_metadata(stale, destination, stale/'payload')
         output_module._write_reservation_marker(stale, destination, identity)
         (destination/'keep.txt').write_text('foreign content', encoding='utf-8')
-        with output_module._acquisition_guard(destination):
-            with self.assertRaises(InputError):
-                output_module._remove_stale(destination)
+        with output_module._acquisition_guard(destination), self.assertRaises(InputError):
+            output_module._remove_stale(destination)
         self.assertEqual((destination/'keep.txt').read_text(encoding='utf-8'), 'foreign content')
         self.assertTrue(stale.exists())
 
@@ -696,9 +688,8 @@ class PublicationRaceTests(unittest.TestCase):
                 return original(descriptor, mode)
 
             patcher = patch('fcntl.flock', fail_unlock)
-        with patcher:
-            with output_transaction(destination) as staging:
-                (staging/'result.txt').write_text('complete', encoding='utf-8')
+        with patcher, output_transaction(destination) as staging:
+            (staging/'result.txt').write_text('complete', encoding='utf-8')
         self.assertEqual((destination/'result.txt').read_text(encoding='utf-8'), 'complete')
 
     def test_demo_success_publishes_complete_payload(self):

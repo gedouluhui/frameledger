@@ -1,9 +1,7 @@
-from contextlib import redirect_stderr, redirect_stdout
 import copy
 import io
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
@@ -11,9 +9,12 @@ import tempfile
 import threading
 import tracemalloc
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 from fixtures import make_video
+
 from frameledger import batch
 from frameledger.cli import main
 from frameledger.errors import InputError

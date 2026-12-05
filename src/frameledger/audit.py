@@ -1,20 +1,22 @@
 """Verify claims against a fresh source decode, never against a saved index alone."""
-from fractions import Fraction
 import hashlib
 import io
 import json
 import math
-from pathlib import Path, PureWindowsPath
 import re
+from fractions import Fraction
+from pathlib import Path, PureWindowsPath
+
 import numpy as np
 from PIL import Image
+
 from . import __version__
 from .budgets import Budget
-from .decode import scan_video,rgb_hash
-from .errors import BudgetExhausted,InputError
-from .selection import StreamingSelector,parse_time
-from .preview import thumbnail_data
+from .decode import rgb_hash, scan_video
+from .errors import BudgetExhausted, InputError
 from .local_io import local_path
+from .preview import thumbnail_data
+from .selection import StreamingSelector, parse_time
 
 MAX_MANIFEST_BYTES=16*1024*1024
 MAX_PNG_BYTES=64*1024*1024
@@ -200,7 +202,7 @@ def audit_manifest(path,manifest_path,*,max_frames=250000,max_pixels=16777216,ma
         fail('selected_record_missing','A selected source record was not present in the fresh re-decode.')
         return report
     try:
-        for n,(claim,index,request,want,file) in enumerate(zip(m['samples'],indices,m['requests'],wanted,evidence)):
+        for n,(claim,index,request,want,file) in enumerate(zip(m['samples'],indices,m['requests'],wanted,evidence,strict=True)):
             budget.check()
             start_findings=len(report['findings'])
             actual=records[index]

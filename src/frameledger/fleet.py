@@ -1,10 +1,10 @@
 """Offline fleet dashboards streamed from batch item summaries."""
-from importlib.resources import files
 import json
 import math
 import os
-from pathlib import Path
 import tempfile
+from importlib.resources import files
+from pathlib import Path
 
 PAGE_SIZE = 50
 

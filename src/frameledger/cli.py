@@ -1,7 +1,8 @@
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
+
 from . import __version__
 from .errors import InputError
 from .local_io import local_path

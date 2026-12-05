@@ -1,15 +1,16 @@
 """Bounded sequential CPU observations; no estimated frame-rate indexing."""
-from fractions import Fraction
 import copy
 import hashlib
 import json
-from pathlib import Path
-import time
 import threading
+import time
+from fractions import Fraction
+
 import av
 import numpy as np
+
 from .budgets import validate_budgets
-from .errors import BudgetExhausted,InputError
+from .errors import BudgetExhausted, InputError
 from .local_io import local_path
 
 _LOG_LOCK=threading.RLock()
@@ -74,7 +75,7 @@ def _scan_video(path,stream_index=None,*,max_frames=250000,max_pixels=16777216,m
     path=local_path(path)
     if not path.is_file():raise InputError('source is not a local regular file')
     if path.stat().st_size>MAX_SOURCE_BYTES:raise InputError('source exceeds 8 GiB byte budget')
-    frames=[] if include_frames else None
+    frames: list[dict] | None=[] if include_frames else None
     index_hash=hashlib.sha256();index_hash.update(b'[')
     frame_count=0;previous=None;started=time.monotonic()
     try:

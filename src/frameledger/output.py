@@ -4,17 +4,18 @@ An OS-backed per-destination guard is released automatically on process exit.
 Stale staging directories are removed only while that guard is held. This is not
 a hostile-filesystem sandbox or a power-loss durability guarantee.
 """
-from contextlib import contextmanager
 import errno
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import stat
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
+from pathlib import Path
+
 from .errors import InputError
 from .local_io import local_path
 
@@ -35,6 +36,45 @@ class _OwnershipConflict(InputError):
 
 def _same_identity(left, right):
     return (left.st_dev, left.st_ino) == (right.st_dev, right.st_ino)
+
+
+def _lock(descriptor):
+    """Take the exclusive OS lock, mapping failure modes to one InputError."""
+    if os.name == 'posix':
+        import fcntl
+        try:
+            # typeshed exposes these members only on POSIX; this branch is the
+            # unreachable half on Windows and vice versa. ``unused-ignore`` keeps
+            # the same source clean whichever platform mypy is run on.
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)  # type: ignore[attr-defined, unused-ignore]
+        except BlockingIOError:
+            raise InputError('another output transaction holds this destination') from None
+        except OSError:
+            raise InputError('output lock cannot be acquired') from None
+    else:
+        import msvcrt
+        try:
+            if os.fstat(descriptor).st_size == 0:
+                os.write(descriptor, b'\0')
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined, unused-ignore]
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise InputError('another output transaction holds this destination') from None
+            raise InputError('output lock cannot be acquired') from None
+
+
+def _unlock(descriptor):
+    try:
+        if os.name == 'posix':
+            import fcntl
+            fcntl.flock(descriptor, fcntl.LOCK_UN)  # type: ignore[attr-defined, unused-ignore]
+        else:
+            import msvcrt
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined, unused-ignore]
+    except OSError:
+        pass
 
 
 @contextmanager
@@ -63,38 +103,11 @@ def _acquisition_guard(destination):
         opened = os.fstat(descriptor)
         if not stat.S_ISREG(opened.st_mode) or (before is not None and not _same_identity(before, opened)):
             raise InputError('output lock identity cannot be verified')
-        if os.name == 'posix':
-            import fcntl
-            try:
-                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise InputError('another output transaction holds this destination') from None
-            except OSError:
-                raise InputError('output lock cannot be acquired') from None
-        else:
-            import msvcrt
-            try:
-                if opened.st_size == 0:
-                    os.write(descriptor, b'\0')
-                os.lseek(descriptor, 0, os.SEEK_SET)
-                msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
-            except OSError as exc:
-                if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
-                    raise InputError('another output transaction holds this destination') from None
-                raise InputError('output lock cannot be acquired') from None
+        _lock(descriptor)
         try:
             yield
         finally:
-            try:
-                if os.name == 'posix':
-                    import fcntl
-                    fcntl.flock(descriptor, fcntl.LOCK_UN)
-                else:
-                    import msvcrt
-                    os.lseek(descriptor, 0, os.SEEK_SET)
-                    msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
-            except OSError:
-                pass
+            _unlock(descriptor)
     finally:
         try:
             os.close(descriptor)
@@ -336,12 +349,21 @@ def _reservation_identity(destination):
 def _rename_posix(source, destination, flags):
     import ctypes
 
-    if sys.platform.startswith('linux'):
+    # Bind the platform string once. mypy folds a literal ``sys.platform``
+    # comparison to the host platform and then treats the other branches as
+    # unreachable, which leaves ``symbol``/``argtypes``/``arguments`` unbound at
+    # the call site below. A plain ``str`` local keeps every branch visible to
+    # the type checker while behaving identically at runtime.
+    platform = sys.platform
+    symbol: str
+    argtypes: list[object]
+    arguments: tuple[object, ...]
+    if platform.startswith('linux'):
         symbol = 'renameat2'
         argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
                     ctypes.c_char_p, ctypes.c_uint]
         arguments = (-100, os.fsencode(source), -100, os.fsencode(destination), flags)
-    elif sys.platform == 'darwin':
+    elif platform == 'darwin':
         symbol = 'renamex_np'
         argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
         arguments = (os.fsencode(source), os.fsencode(destination), flags)
@@ -439,7 +461,7 @@ def _publish_posix(staged, destination):
                 raise InputError('output appeared before publication') from exc
             except PermissionError:
                 if os.path.lexists(destination):
-                    raise InputError('output appeared before publication')
+                    raise InputError('output appeared before publication') from None
                 if attempt == len(_PUBLISH_DELAYS):
                     raise
                 continue
@@ -484,12 +506,12 @@ def _publish_windows(staged, destination):
             raise InputError('output appeared before publication') from exc
         except PermissionError:
             if os.path.lexists(destination):
-                raise InputError('output appeared before publication')
+                raise InputError('output appeared before publication') from None
             if attempt == len(_PUBLISH_DELAYS):
                 raise
         except OSError:
             if os.path.lexists(destination):
-                raise InputError('output appeared before publication')
+                raise InputError('output appeared before publication') from None
             raise
 
 

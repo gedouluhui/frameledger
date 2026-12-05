@@ -1,6 +1,10 @@
 # FrameLedger
 
 [![CI](https://github.com/gedouluhui/frameledger/actions/workflows/ci.yml/badge.svg)](https://github.com/gedouluhui/frameledger/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/tag/gedouluhui/frameledger?label=release&sort=semver)](https://github.com/gedouluhui/frameledger/releases)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://github.com/gedouluhui/frameledger/blob/main/pyproject.toml)
+[![License](https://img.shields.io/github/license/gedouluhui/frameledger)](LICENSE)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/gedouluhui/frameledger/badge)](https://securityscorecards.dev/viewer/?uri=github.com/gedouluhui/frameledger)
 
 **A timestamp is a claim. Keep the frame evidence.**
 

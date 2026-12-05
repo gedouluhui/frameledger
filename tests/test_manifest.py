@@ -1,11 +1,13 @@
-from fractions import Fraction as F
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from fractions import Fraction as F
+from pathlib import Path
+
 from fixtures import make_video
-from frameledger.manifest import sample_video
+
 from frameledger.errors import InputError
+from frameledger.manifest import sample_video
 
 
 class SampleTests(unittest.TestCase):

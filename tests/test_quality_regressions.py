@@ -2,16 +2,18 @@ import copy
 import ctypes
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
+
 from fixtures import make_video
+
 from frameledger import output as output_module
 from frameledger.audit import audit_manifest
-from frameledger.manifest import sample_video
-from frameledger.local_io import local_path
 from frameledger.errors import InputError
+from frameledger.local_io import local_path
+from frameledger.manifest import sample_video
 from frameledger.report import write_report
 
 
@@ -88,7 +90,7 @@ class QualityTests(unittest.TestCase):
         for fail_name in ['report.json','index.html']:
             destination=self.root/fail_name.replace('.','-')
             before={p.name for p in self.root.iterdir()}
-            def fail(path,*args,**kwargs):
+            def fail(path,*args,fail_name=fail_name,**kwargs):
                 if path.name==fail_name:raise OSError('injected report write failure')
                 return original(path,*args,**kwargs)
             with patch.object(Path,'write_text',fail),self.assertRaises(OSError):write_report(r,destination)

@@ -1,7 +1,8 @@
 """Exact policies on observed presentation times, not estimated frame rates."""
+import re
 from bisect import bisect_right
 from fractions import Fraction
-import re
+
 from .errors import InputError
 
 
@@ -39,22 +40,23 @@ class StreamingSelector:
         self.origin=origin
         self.policy=policy
         self._requests=[parse_time(value) for value in requests]
-        self._wanted=None
-        self._indices=[None]*len(requests)
-        self._candidate_times=[None]*len(requests)
-        self._first=None
-        self._last=None
+        self._wanted: list[Fraction]=[]
+        self._indices: list[int | None]=[None]*len(requests)
+        self._candidate_times: list[Fraction | None]=[None]*len(requests)
+        self._first: Fraction | None=None
+        self._last: Fraction | None=None
 
     def __call__(self,_index,row):
         self.observe(row)
 
     def observe(self,row):
         stamp=Fraction(row['media_time'])
+        last=self._last
         if self._first is None:
             self._first=stamp
             offset=stamp if self.origin=='first-frame' else Fraction(0)
             self._wanted=[request+offset for request in self._requests]
-        elif stamp<=self._last:
+        elif last is not None and stamp<=last:
             raise InputError('observed PTS must be strictly increasing')
         self._last=stamp
         for position,wanted in enumerate(self._wanted):
@@ -68,10 +70,11 @@ class StreamingSelector:
                 self._candidate_times[position]=stamp
 
     def outside_positions(self):
-        if self._first is None:
+        first,last=self._first,self._last
+        if first is None or last is None:
             raise InputError('no decoded frames; no evidence')
         return [position for position,wanted in enumerate(self._wanted)
-                if not self._first<=wanted<=self._last]
+                if not first<=wanted<=last]
 
     def finish(self):
         if self.outside_positions():
@@ -86,7 +89,7 @@ def select_indices(timestamps,requests,policy):
         raise InputError('timestamps and requests must be nonempty lists')
     if any(not isinstance(t,Fraction) for t in timestamps+requests):
         raise InputError('selection requires exact Fraction values')
-    if any(a>=b for a,b in zip(timestamps,timestamps[1:])):
+    if any(a>=b for a,b in zip(timestamps,timestamps[1:],strict=False)):
         raise InputError('observed PTS must be strictly increasing')
     result=[]
     for t in requests:

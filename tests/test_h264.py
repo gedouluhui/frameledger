@@ -1,14 +1,16 @@
-from fractions import Fraction
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from fractions import Fraction
+from pathlib import Path
+
 from fixtures import make_video
+
+from frameledger.audit import audit_manifest
 from frameledger.decode import scan_video
 from frameledger.manifest import sample_video
-from frameledger.audit import audit_manifest
 
 
 @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'),'optional FFmpeg tools unavailable')

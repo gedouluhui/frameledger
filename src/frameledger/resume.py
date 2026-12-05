@@ -1,13 +1,13 @@
 """Checksummed, atomically replaced checkpoints for resumable batch audits."""
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import stat
 import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
 
 import av
 
@@ -244,7 +244,7 @@ def checkpoint(out_dir, state, *, complete=False):
     counts = summarize(state['items'])
     state['summary'] = counts
     state['status'] = final_status(counts) if complete else 'incomplete'
-    state['generated_at'] = datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
+    state['generated_at'] = datetime.now(UTC).isoformat(timespec='seconds').replace('+00:00', 'Z')
     items = [public_item(record) for record in state['items']]
     header = dict(schema_version=1, tool_version=__version__, resume=True,
                   generated_at=state['generated_at'], status=state['status'],
