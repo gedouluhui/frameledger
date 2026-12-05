@@ -1,9 +1,10 @@
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from fixtures import make_video
+
 from frameledger.audit import audit_manifest
 from frameledger.decode import scan_video
 from frameledger.errors import InputError

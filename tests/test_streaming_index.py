@@ -1,17 +1,17 @@
-from fractions import Fraction
 import gc
 import hashlib
 import json
-from pathlib import Path
 import tempfile
-from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 import weakref
+from fractions import Fraction
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
-
 from fixtures import make_video
+
 from frameledger.decode import scan_video
 
 

@@ -1,12 +1,14 @@
 import copy
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
+
 from fixtures import make_video
-from frameledger.manifest import sample_video
+
 from frameledger.audit import audit_manifest
 from frameledger.errors import InputError
+from frameledger.manifest import sample_video
 
 
 class AuditTests(unittest.TestCase):

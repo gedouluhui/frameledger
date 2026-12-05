@@ -4,15 +4,15 @@ Run from a checkout with build/setuptools/wheel available. Output is local
 verification evidence, not a publishable bundle; no existing directory is reused.
 """
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 import tarfile
 import tomllib
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
 
 
 def validate_sdist(path, expected_root, required_files):
@@ -48,7 +48,7 @@ def main():
     if package not in ('maskledger','frameledger'):raise ValueError('unexpected project')
     output=args.out.absolute()
     output.mkdir(parents=True,exist_ok=False)
-    receipt={'project':package,'version':version,'started_at':datetime.now(timezone.utc).isoformat(),'phases':[]}
+    receipt={'project':package,'version':version,'started_at':datetime.now(UTC).isoformat(),'phases':[]}
     environment=dict(os.environ)
     environment.pop('PYTHONPATH',None);environment['PYTHONIOENCODING']='utf-8'
     def run(label,command,cwd,expected=0,extra_env=None):
@@ -110,7 +110,7 @@ def main():
         print(json.dumps({'status':'fail','error':receipt['error']},ensure_ascii=True),file=sys.stderr)
         return 1
     finally:
-        receipt['finished_at']=datetime.now(timezone.utc).isoformat()
+        receipt['finished_at']=datetime.now(UTC).isoformat()
         (output/'receipt.json').write_text(json.dumps(receipt,ensure_ascii=True,indent=2),encoding='utf-8')
 
 

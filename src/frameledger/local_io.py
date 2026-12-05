@@ -1,7 +1,8 @@
 """Conservative local paths: reject UNC, remote drives and reparse traversal."""
 import os
-from pathlib import Path, PureWindowsPath
 import stat
+from pathlib import Path, PureWindowsPath
+
 from .errors import InputError
 
 
@@ -15,7 +16,7 @@ def local_path(value):
     if os.name=='nt':
         import ctypes
         drive=PureWindowsPath(str(path)).drive
-        query=ctypes.windll.kernel32.GetDriveTypeW
+        query=ctypes.windll.kernel32.GetDriveTypeW  # type: ignore[attr-defined, unused-ignore]
         query.argtypes=[ctypes.c_wchar_p];query.restype=ctypes.c_uint
         if query(drive+'\\')==4:
             raise InputError('mapped network drives are unsupported')

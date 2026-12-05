@@ -1,17 +1,28 @@
 """Streaming dataset audits with deterministic, transactional summaries."""
-from datetime import datetime,timezone
 import json
 import math
-from pathlib import Path
+import os
 import shutil
+from datetime import UTC, datetime
 
 from . import __version__
 from .audit import audit_manifest
 from .budgets import validate_budgets
 from .errors import InputError
+from .fleet import write_fleet
 from .local_io import local_path
-from .output import output_transaction
+from .output import destination_guard, output_transaction
 from .report import _write_into
+from .resume import (
+    RESUME_FILE,
+    artifacts_valid,
+    checkpoint,
+    decoder_fingerprint,
+    item_identity,
+    load_state,
+    new_state,
+    publish_item,
+)
 
 MAX_ENTRY_BYTES=1024*1024
 _READ_CHUNK=64*1024
@@ -204,17 +215,23 @@ def _write_aggregate(staging,header,body):
     body.unlink()
 
 
-def audit_dataset(manifest_path,out_dir,*,max_frames=250000,max_pixels=16777216,max_seconds=120.0):
+def audit_dataset(manifest_path,out_dir,*,max_frames=250000,max_pixels=16777216,max_seconds=120.0,
+                  resume=False):
     """Audit entries serially and stream aggregate JSON; return counts only."""
     validate_budgets(max_frames=max_frames,max_pixels=max_pixels,max_seconds=max_seconds)
     manifest_path=local_path(manifest_path)
     out_dir=local_path(out_dir)
+    if resume:
+        return _audit_dataset_resume(manifest_path,out_dir,max_frames=max_frames,
+                                     max_pixels=max_pixels,max_seconds=max_seconds)
     root=manifest_path.parent
     counts={'total':0,'pass':0,'fail':0,'incomplete':0,'error':0}
     with output_transaction(out_dir) as staging:
         (staging/'items').mkdir()
         body=staging/'aggregate-items.json'
-        with body.open('w',encoding='utf-8',newline='\n') as output:
+        fleet_body=staging/'fleet-items.json'
+        with body.open('w',encoding='utf-8',newline='\n') as output, \
+                fleet_body.open('w',encoding='utf-8',newline='\n') as fleet_output:
             output.write('  "items": [')
             first=True
             for number,entry in enumerate(iter_dataset_entries(manifest_path),1):
@@ -238,15 +255,104 @@ def audit_dataset(manifest_path,out_dir,*,max_frames=250000,max_pixels=16777216,
                     item.update(status=status,report=relative+'/report.json',
                                 findings=_located_findings(report,number,relative+'/report.json'))
                 counts[status]+=1
-                output.write(('\n    ' if first else ',\n    ')+
-                             json.dumps(item,ensure_ascii=True,allow_nan=False,sort_keys=True,separators=(',',':')))
+                encoded=json.dumps(item,ensure_ascii=True,allow_nan=False,sort_keys=True,separators=(',',':'))
+                output.write(('\n    ' if first else ',\n    ')+encoded)
+                fleet_output.write(('\n    ' if first else ',\n    ')+encoded)
                 first=False
             output.write('\n  ]')
         status=('incomplete' if counts['incomplete'] or counts['error'] else
                 'fail' if counts['fail'] else 'pass')
         header=dict(schema_version=1,tool_version=__version__,
-                    generated_at=datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00','Z'),
+                    generated_at=datetime.now(UTC).isoformat(timespec='seconds').replace('+00:00','Z'),
                     status=status,summary=counts,
                     budgets=dict(max_frames=max_frames,max_pixels=max_pixels,max_seconds=max_seconds))
         _write_aggregate(staging,header,body)
+        write_fleet(staging,header,body=fleet_body)
+        fleet_body.unlink()
     return dict(status=status,summary=counts)
+
+
+def _resume_error(number, entry, exc):
+    item = dict(item=number, video=entry['video'], manifest=entry['manifest'], status='error',
+                findings=[dict(code='input_error', detail=str(exc), sample=None,
+                               location=dict(item=number, manifest=entry['manifest']))])
+    return dict(item, _checkpointable=False)
+
+
+def _audit_dataset_resume(manifest_path, out_dir, *, max_frames, max_pixels, max_seconds):
+    with destination_guard(out_dir):
+        return _audit_dataset_resume_locked(manifest_path, out_dir, max_frames=max_frames,
+                                            max_pixels=max_pixels, max_seconds=max_seconds)
+
+
+def _audit_dataset_resume_locked(manifest_path, out_dir, *, max_frames, max_pixels, max_seconds):
+    budgets = dict(max_frames=max_frames, max_pixels=max_pixels, max_seconds=max_seconds)
+    fingerprint = decoder_fingerprint()
+    if os.path.lexists(out_dir):
+        if not out_dir.is_dir():
+            raise InputError('resume output is not a directory')
+        if not os.path.lexists(out_dir / RESUME_FILE):
+            raise InputError('output is not a resumable FrameLedger batch')
+    else:
+        out_dir.mkdir(parents=True)
+    (out_dir / 'items').mkdir(exist_ok=True)
+
+    state = load_state(out_dir / RESUME_FILE)
+    if state is None or state['dataset'] != str(manifest_path):
+        state = new_state(manifest_path, budgets, fingerprint)
+        previous = {}
+    else:
+        previous = {record['item']: record for record in state['items']
+                    if isinstance(record, dict) and type(record.get('item')) is int}
+        state['budgets'] = budgets
+        state['decoder_fingerprint'] = fingerprint
+    state['items'] = []
+    checkpoint(out_dir, state)
+
+    root = manifest_path.parent
+    try:
+        for number, entry in enumerate(iter_dataset_entries(manifest_path), 1):
+            try:
+                video = _resolve(root, entry['video'])
+                sample_manifest = _resolve(root, entry['manifest'])
+            except (InputError, OSError) as exc:
+                record = _resume_error(number, entry, exc)
+            else:
+                key, identity = item_identity(number, entry, video, sample_manifest,
+                                              budgets, fingerprint)
+                old = previous.get(number)
+                relative = f'items/item-{number:06d}'
+                if (old is not None and old.get('_checkpointable') is True and
+                        old.get('_key') == key and
+                        artifacts_valid(out_dir / relative, old.get('_artifacts'))):
+                    record = old
+                else:
+                    try:
+                        report = audit_manifest(video, sample_manifest, max_frames=max_frames,
+                                                max_pixels=max_pixels, max_seconds=max_seconds)
+                    except (InputError, OSError) as exc:
+                        record = _resume_error(number, entry, exc)
+                    else:
+                        post_key, _ = item_identity(number, entry, video, sample_manifest,
+                                                    budgets, fingerprint)
+                        observed = report.get('source') or {}
+                        checkpointable = (report.get('status') in ('pass', 'fail') and
+                                          post_key == key and
+                                          observed.get('sha256') == identity['video_sha256'] and
+                                          report.get('manifest_sha256') == identity['manifest_sha256'])
+                        hashes = publish_item(out_dir, f'item-{number:06d}', report)
+                        item = dict(item=number, video=entry['video'], manifest=entry['manifest'],
+                                    status=report['status'], report=relative + '/report.json',
+                                    findings=_located_findings(report, number, relative + '/report.json'))
+                        record = dict(item, _checkpointable=checkpointable, _key=key,
+                                      _identity=identity, _artifacts=hashes)
+            previous[number] = record
+            state['items'].append(record)
+            checkpoint(out_dir, state)
+        return checkpoint(out_dir, state, complete=True)
+    except BaseException:
+        try:
+            checkpoint(out_dir, state)
+        except BaseException:
+            pass
+        raise

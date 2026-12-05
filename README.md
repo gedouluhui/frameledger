@@ -1,6 +1,10 @@
 # FrameLedger
 
 [![CI](https://github.com/gedouluhui/frameledger/actions/workflows/ci.yml/badge.svg)](https://github.com/gedouluhui/frameledger/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/tag/gedouluhui/frameledger?label=release&sort=semver)](https://github.com/gedouluhui/frameledger/releases)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://github.com/gedouluhui/frameledger/blob/main/pyproject.toml)
+[![License](https://img.shields.io/github/license/gedouluhui/frameledger)](LICENSE)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/gedouluhui/frameledger/badge)](https://securityscorecards.dev/viewer/?uri=github.com/gedouluhui/frameledger)
 
 **A timestamp is a claim. Keep the frame evidence.**
 
@@ -94,6 +98,19 @@ The equivalent JSONL/NDJSON form is one `{"video":"...","manifest":"..."}` objec
 
 Batch status is `incomplete` if any item is incomplete or invalid, otherwise `fail` if any complete item mismatches, otherwise `pass`. This preserves fail-closed precedence while retaining passing and mismatching item evidence for inspection.
 
+### Resumable fleets and the offline dashboard
+
+Default batch publication remains all-or-nothing: the output directory must be new, and a malformed dataset or write failure publishes no partial batch. For long fleets, opt in to per-item checkpoints:
+
+```sh
+frameledger batch dataset.json --max-seconds 30 --out dataset-audit --resume
+# After an interruption, rerun the same command with the same --out directory.
+```
+
+Resume mode atomically replaces `resume.json` after every completed item. A saved item is reused only when its 1-based entry position, declared video/sample paths, source-video SHA256, sample-manifest and exported-PNG evidence hashes, decoder fingerprint, tool version, budgets, and report-artifact hashes all still match. Unchanged completed items are skipped; changed inputs, changed budgets/decoder, missing files, or corrupt reports/checkpoint data are rerun. Input-error entries are retained for display but are not treated as reusable completed evidence. An interrupted checkpoint and its aggregate/dashboard remain `incomplete`, never `pass`; rerun with `--resume` to continue. Existing outputs without a FrameLedger resume checkpoint are rejected rather than overwritten; a corrupt checkpoint is safely rebuilt.
+
+Every batch also writes a self-contained root `index.html` fleet dashboard. It works offline with embedded CSS/JavaScript and no network dependencies, shows status counts, supports text/status/finding-code filters, links each item (`#item-000001`) to its JSON and HTML reports, displays located finding codes, and paginates statically at 50 items per page. The regression suite exercises a 1,000-item fleet.
+
 ## What this version does not prove
 
 - The original recording was complete. FrameLedger observes the supplied file and refuses reported FFmpeg errors, including demuxer truncation errors; a self-consistent shortened/re-encoded file has no knowable missing history.
@@ -127,6 +144,9 @@ print(result["status"])  # pass, fail, or incomplete
 batch = audit_dataset("dataset.json", "dataset-audit", max_seconds=30, max_pixels=4194304)
 print(batch["summary"])  # counts only; aggregate JSON is written transactionally
 
+# Opt in to atomic per-item checkpoints and offline fleet reporting:
+batch = audit_dataset("dataset.json", "dataset-audit-resume", max_seconds=30, resume=True)
+
 summary = scan_video("video.mkv")  # frame_count + index_sha256; no frame list
 # Explicit legacy inspection only; avoid this for large/untrusted inputs:
 rows = scan_video("video.mkv", include_frames=True)["frames"]
@@ -147,7 +167,7 @@ python scripts/test_mutants.py  # requires both ffmpeg and ffprobe; mutates priv
 python -m build
 ```
 
-Tests use handwritten rational selection oracles, real self-authored videos, separate ffprobe observations when available, PNG/manifest tampering, repeated truncation rejection, logging restoration, exact-fraction round trips, bounded streaming-memory instrumentation, time/pixel budget exhaustion, mixed dataset batches, per-item failure locations, timestamp-normalized byte stability, publication-race controls, and failure/incomplete status checks. The normal Python matrix tests the installed wheel without a source `PYTHONPATH`. A separate non-skipping Ubuntu media job installs and verifies both `ffmpeg -version` and `ffprobe -version`, then runs the full suite, explicit H264/B-frame and truncated-media tests, every named mutant, distribution builds and an outside-checkout demo. Missing media tools fail that job; they are not silently skipped. Whether the job is required for merge depends on external branch-protection settings. Local non-media runs can still report visible skips.
+Tests use handwritten rational selection oracles, real self-authored videos, separate ffprobe observations when available, PNG/manifest tampering, repeated truncation rejection, logging restoration, exact-fraction round trips, bounded streaming-memory instrumentation, time/pixel budget exhaustion, mixed dataset batches, per-item failure locations, timestamp-normalized byte stability, publication-race controls, interruption/resume invalidation, corrupt-artifact recovery, a 1,000-item offline dashboard, and failure/incomplete status checks. The normal Python matrix tests the installed wheel without a source `PYTHONPATH`. A separate non-skipping Ubuntu media job installs and verifies both `ffmpeg -version` and `ffprobe -version`, then runs the full suite, explicit H264/B-frame and truncated-media tests, every named mutant, distribution builds and an outside-checkout demo. Missing media tools fail that job; they are not silently skipped. Whether the job is required for merge depends on external branch-protection settings. Local non-media runs can still report visible skips.
 
 An independent first review identified boundary defects; an independent re-review then confirmed several fixes and found four remaining gaps: mixed-separator UNC paths reaching drive queries, confirmed metadata failures masked by version incomparability, non-transactional report publication, and origin/domain contradictions escaping as bare errors. Version 0.1.1 addresses these with targeted regression tests, and the source archive now carries its test helpers, mutation script and demo pages with a build-from-sdist verifier. **A fresh independent re-review of 0.1.1 is still outstanding.** Treat this as an early, explicitly scoped release—not a production certification. External real-world user validation is also outstanding.
 

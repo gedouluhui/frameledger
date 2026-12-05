@@ -1,16 +1,18 @@
 """Export a declared sampling contract from real sequential observations."""
-from fractions import Fraction
 import hashlib
 import json
+from fractions import Fraction
 from pathlib import Path
+
 from PIL import Image
+
 from . import __version__
 from .budgets import Budget
 from .decode import scan_video
-from .errors import BudgetExhausted,InputError
-from .selection import MAX_SELECTION_REQUESTS,StreamingSelector,parse_time
+from .errors import BudgetExhausted, InputError
 from .local_io import local_path
 from .output import output_transaction
+from .selection import MAX_SELECTION_REQUESTS, StreamingSelector, parse_time
 
 MAX_SAMPLES=MAX_SELECTION_REQUESTS
 
@@ -84,7 +86,7 @@ def sample_video(path,requests,out_dir,*,policy='nearest',origin='first-frame',s
                     raise InputError('source or decoder changed between observation and export')
                 if set(records)!=selected:raise InputError('selected source records were not decoded')
                 rows=[]
-                for request,index,want in zip(requests,indices,wanted):
+                for request,index,want in zip(requests,indices,wanted,strict=True):
                     budget.check()
                     frame=records[index]
                     filename=f'frame-{index:06d}.png'

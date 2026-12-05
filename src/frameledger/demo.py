@@ -1,20 +1,25 @@
 """Self-authored real video with VFR timing; no downloaded footage."""
 import copy
 from fractions import Fraction
+
 import av
 import numpy as np
-from PIL import Image,ImageDraw
-from .audit import audit_manifest,load_manifest
+from PIL import Image, ImageDraw
+
+from .audit import audit_manifest, load_manifest
 from .errors import InputError
-from .manifest import sample_video,dump_json
-from .report import write_report
 from .local_io import local_path
+from .manifest import dump_json, sample_video
 from .output import output_transaction
+from .report import write_report
 
 
 def create_video(path):
     with av.open(str(path),'w',format='matroska') as container:
         stream=container.add_stream('ffv1',rate=25)
+        # add_stream() is annotated with the Stream union; FFV1 is always a video
+        # stream, and the narrowing keeps width/height/pix_fmt/encode typed.
+        assert isinstance(stream,av.VideoStream)
         stream.width=384;stream.height=216;stream.pix_fmt='bgr0'
         stream.time_base=Fraction(1,1000);stream.codec_context.time_base=Fraction(1,1000)
         for n in range(12):
