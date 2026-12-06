@@ -8,6 +8,10 @@
 
 **A timestamp is a claim. Keep the frame evidence.**
 
+![Recorded terminal session](docs/assets/demo.svg)
+
+*Recorded output from `frameledger demo` and two `frameledger audit` runs: the demo builds a real variable-frame-rate video and runs a positive and a tampered control, then the same audit passes on the honest manifest and fails on the tampered one. Paths shortened; every other character is the recorded output. Raw transcript: [docs/assets/demo.txt](docs/assets/demo.txt).*
+
 [Interactive demo](https://gedouluhui.github.io/frameledger/) · [Tampered example](https://gedouluhui.github.io/frameledger/tampered.html) · [中文](README.zh-CN.md) · [Offline example](docs/index.html) · [MIT license](LICENSE)
 
 FrameLedger exports frames from a local video using an explicit sampling policy, then **decodes the source again** to audit the saved manifest and PNGs. It is designed for reproducible video-language-model data preparation—not faster decoding, video editing, or model evaluation.
