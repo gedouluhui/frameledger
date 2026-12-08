@@ -1,0 +1,12 @@
+$ frameledger demo --out demo-output
+{"valid": "pass", "tampered": "fail", "source_sha256": "5f97b869304f8ca780d4bfd4fc208526ed9187419ecd0f73a474017dc159fd93", "report": "demo-output\\index.html"}
+# exit 0: creates a real VFR video, then runs a positive and a tampered control
+
+$ frameledger audit demo-output/synthetic-vfr.mkv demo-output/samples/manifest.json --out audit-ok
+{"status": "pass", "findings": 0, "report": "audit-ok\\index.html"}
+# exit 0: every exported frame re-decodes to the recorded contract
+
+$ frameledger audit demo-output/synthetic-vfr.mkv demo-output/samples/tampered-manifest.json --out audit-bad
+{"status": "fail", "findings": 1, "report": "audit-bad\\index.html"}
+# exit 1: one recorded timestamp no longer matches the source
+
