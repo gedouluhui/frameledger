@@ -9,7 +9,13 @@ from .local_io import local_path
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(prog='frameledger',description='Verify video sampling claims by decoding the source again.')
+    parser=argparse.ArgumentParser(
+        prog='frameledger',
+        description='Verify video sampling claims by decoding the source again.',
+        epilog=('examples:\n'
+                '  frameledger demo --out demo-output\n'
+                '  frameledger sample video.mp4 --policy policy.json --out frames\n'),
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version',action='version',version=__version__)
     subs=parser.add_subparsers(dest='command',required=True)
     sample=subs.add_parser('sample',help='Export frames and an exact sampling contract')
